@@ -27,6 +27,10 @@ ENV NODE_ENV=production \
     PORT=4321 \
     TAKAWEB_DATA_DIR=/data
 
+# the server only needs node, the bundled npm ships its own vulnerable undici
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
+
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY package.json ./
