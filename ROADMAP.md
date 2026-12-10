@@ -69,13 +69,14 @@ Decoding and encoding the MongoDB messages `taka-upload` sends, tested against r
 
 A loopback listener that stands in for MongoDB and forwards inserts to TakaWeb.
 
-- [ ] Listen on `127.0.0.1` only, on a random free port by default.
-- [ ] Answer the handshake as a standalone server: `hello` and `isMaster`, advertising wire versions the bundled driver accepts and no compression, authentication, or `topologyVersion` (so the driver never starts streaming monitoring).
-- [ ] Answer `ping`, `buildInfo` and `endSessions`.
-- [ ] Accept `insert` on `takatime.logs` only and forward the documents to TakaWeb in one request.
-- [ ] Refuse every other command and namespace with `ok: 0`.
-- [ ] When TakaWeb is unreachable or refuses the batch, reply with a write error, so `taka-upload` keeps the entries in its offline queue.
-- [ ] Tests covering the full exchange against the recorded fixtures, including failure cases.
+- [x] Listen on `127.0.0.1` only, on a random free port by default.
+- [x] Answer the handshake as a standalone server: `hello` and `isMaster`, advertising wire versions the bundled driver accepts and no compression, authentication, or `topologyVersion` (so the driver never starts streaming monitoring).
+- [x] Answer `ping`, `buildInfo` and `endSessions`.
+- [x] Accept `insert` on `takatime.logs` only and forward the documents to TakaWeb in one request.
+- [x] Refuse every other command and namespace with `ok: 0`, and credentials with a clear message.
+- [x] When TakaWeb is unreachable or refuses the batch, reply with an error, so `taka-upload` keeps the entries in its offline queue.
+- [x] Send batches to `/api/ingest` over HTTPS (plain HTTP only on loopback), without following redirects, and drop the meaningless `_id`.
+- [x] Tests covering the full exchange with the Node.js driver and the real `taka-upload`, including failure cases.
 - [ ] Move the code out of `scripts/dev` into a module that editor integrations can use.
 
 ### 3. Ingest on TakaWeb
@@ -86,10 +87,12 @@ The server side: a writer user, device tokens and the endpoint the gateway talks
 - [ ] Pass TakaWeb a separate writer connection string, keeping the read-only one for everything else.
 - [ ] **Device tokens**: a migration for a `device_token` table (name, token hash, created, last used, revoked).
 - [ ] `takaweb token create`, `takaweb token list` and `takaweb token revoke` in the maintenance CLI. A new token is shown once and never stored in plain text.
-- [ ] **Endpoint**: `POST /api/ingest`, authenticated with `Authorization: Bearer <token>`.
+- [ ] **Endpoint**: `POST /api/ingest`, authenticated with `Authorization: Bearer <token>`, taking `{ "logs": [...] }` as relaxed Extended JSON.
 - [ ] Exempt only this route from the session redirect and cross-site form checks. It accepts JSON only and never reads cookies.
 - [ ] Limit the body size and the number of documents per request.
 - [ ] Validate every document: known fields only, expected types, length limits on strings, a sane duration and a timestamp that is neither far in the past nor in the future.
+- [ ] Drop invalid entries instead of refusing the whole batch. `taka-upload` resends a refused batch, oldest entries first, so one bad entry would otherwise block its queue for good.
+- [ ] Answer `{ "stored": n, "duplicates": n, "rejected": n }` once done with a batch, so every entry leaves the queue. Anything other than a 200 keeps the batch queued.
 - [ ] Skip entries that are already stored, matched by their content (timestamp, file, project, duration, editor and system), so retries are safe. Their `_id` changes on every retry, so it cannot be used for this.
 - [ ] Rate limit per token, and failed authentication per address.
 - [ ] Update the last used time of the token.
