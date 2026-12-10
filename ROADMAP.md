@@ -83,20 +83,22 @@ A loopback listener that stands in for MongoDB and forwards inserts to TakaWeb.
 
 The server side: a writer user, device tokens and the endpoint the gateway talks to.
 
-- [ ] **Writer user**: `mongo-init` creates and syncs a user with a custom role allowing only `insert` on `takatime.logs`, from a new `MONGO_WRITER_USERNAME` and `MONGO_WRITER_PASSWORD`.
-- [ ] Pass TakaWeb a separate writer connection string, keeping the read-only one for everything else.
-- [ ] **Device tokens**: a migration for a `device_token` table (name, token hash, created, last used, revoked).
-- [ ] `takaweb token create`, `takaweb token list` and `takaweb token revoke` in the maintenance CLI. A new token is shown once and never stored in plain text.
-- [ ] **Endpoint**: `POST /api/ingest`, authenticated with `Authorization: Bearer <token>`, taking `{ "logs": [...] }` as relaxed Extended JSON.
-- [ ] Exempt only this route from the session redirect and cross-site form checks. It accepts JSON only and never reads cookies.
-- [ ] Limit the body size and the number of documents per request.
-- [ ] Validate every document: known fields only, expected types, length limits on strings, a sane duration and a timestamp that is neither far in the past nor in the future.
-- [ ] Drop invalid entries instead of refusing the whole batch. `taka-upload` resends a refused batch, oldest entries first, so one bad entry would otherwise block its queue for good.
-- [ ] Answer `{ "stored": n, "duplicates": n, "rejected": n }` once done with a batch, so every entry leaves the queue. Anything other than a 200 keeps the batch queued.
-- [ ] Skip entries that are already stored, matched by their content (timestamp, file, project, duration, editor and system), so retries are safe. Their `_id` changes on every retry, so it cannot be used for this.
-- [ ] Rate limit per token, and failed authentication per address.
-- [ ] Update the last used time of the token.
-- [ ] Tests for authentication, validation, duplicates, limits and revoked tokens.
+- [x] **Writer user**: `mongo-init` creates and syncs a user with a custom role allowing only `find` and `insert` on `takatime.logs`, from a new `MONGO_WRITER_USERNAME` and `MONGO_WRITER_PASSWORD`. It is left out, or removed again, while the password is empty.
+- [x] An index on `timestamp`, so finding entries that are already stored stays fast.
+- [x] Pass TakaWeb a separate writer connection string, keeping the read-only one for everything else.
+- [x] **Device tokens**: a migration for a `device_token` table (name, token hash, created, last used). Revoking a token deletes it.
+- [x] `takaweb token create`, `takaweb token list` and `takaweb token revoke` in the maintenance CLI. A new token is shown once and never stored in plain text.
+- [x] **Endpoint**: `POST /api/ingest`, authenticated with `Authorization: Bearer <token>`, taking `{ "logs": [...] }` as relaxed Extended JSON.
+- [x] Exempt only this route from the session redirect and cross-site form checks. It accepts JSON only and never reads cookies.
+- [x] Limit the body size and the number of documents per request.
+- [x] Validate every document: known fields only, expected types, length limits on strings, a sane duration and a timestamp that is neither far in the past nor in the future.
+- [x] Drop invalid entries instead of refusing the whole batch. `taka-upload` resends a refused batch, oldest entries first, so one bad entry would otherwise block its queue for good.
+- [x] Answer `{ "stored": n, "duplicates": n, "rejected": n }` once done with a batch, so every entry leaves the queue. Anything other than a 200 keeps the batch queued.
+- [x] Skip entries that are already stored, matched by their content (timestamp, file, project, duration, editor and system), so retries are safe. Their `_id` changes on every retry, so it cannot be used for this. Batches are stored one at a time, so the same batch sent twice at once is still stored once.
+- [x] Rate limit per token, and failed authentication per address.
+- [x] Update the last used time of the token.
+- [x] Tests for authentication, validation, duplicates, limits and revoked tokens.
+- [x] Checked end to end against a real MongoDB: the writer can find and insert logs and nothing else, and `taka-upload` uploads through the gateway, keeps its queue on a wrong token and is never stored twice.
 
 Live updates need no changes: new logs reach the dashboard through the existing change stream.
 
@@ -114,7 +116,7 @@ Starting with Zed, through the TakaTime extension's language server.
 ### 5. Release and verification
 
 - [ ] Update the README and guide: TakaWeb now writes to MongoDB, through the writer user and only through `/api/ingest`. Add a "Connect an editor through TakaWeb" section, and cover tokens in the Security section.
-- [ ] Add the new variables to `.env.example`, `compose.yml` and the configuration table.
+- [x] Add the new variables to `.env.example`, `compose.yml` and the configuration table.
 - [ ] Confirm that CDN bot protection or firewall rules do not challenge the gateway's requests.
 - [ ] Cut a release and deploy it.
 - [ ] End to end: create a token, configure an editor, edit a file and see it on the dashboard live.
