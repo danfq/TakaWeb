@@ -74,6 +74,16 @@ logs *services:
 mongosh:
     docker compose exec mongo mongosh --port "${MONGO_PORT:-27017}" -u "$MONGO_USERNAME" -p "$MONGO_PASSWORD" --authenticationDatabase admin
 
+# record what taka-upload sends to mongo into tests/fixtures/wire
+wire-record:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # todo: start a throwaway standalone mongo:8 named takaweb-wire on 127.0.0.1:27018
+    #       with MONGO_INITDB_ROOT_USERNAME and MONGO_INITDB_ROOT_PASSWORD both set to recorder
+    # todo: trap EXIT to docker rm -f the container, so a failed run never leaves it behind
+    # todo: wait until mongosh inside it answers db.adminCommand('ping').ok
+    bun scripts/wire/scenarios.ts
+
 # start services and the astro dev server with hmr
 dev: up
     #!/usr/bin/env bash
