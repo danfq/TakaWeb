@@ -117,7 +117,7 @@ Starting with Zed, through the TakaTime extension's language server.
 
 - [ ] Update the README and guide: TakaWeb now writes to MongoDB, through the writer user and only through `/api/ingest`. Add a "Connect an editor through TakaWeb" section, and cover tokens in the Security section.
 - [x] Add the new variables to `.env.example`, `compose.yml` and the configuration table.
-- [ ] Confirm that CDN bot protection or firewall rules do not challenge the gateway's requests.
+- [x] Confirm that CDN bot protection or firewall rules do not challenge the gateway's requests.
 - [ ] Cut a release and deploy it.
 - [ ] End to end: create a token, configure an editor, edit a file and see it on the dashboard live.
 - [ ] Offline: cut the network, keep editing, restore it, and check that the queued entries arrive once and only once.
