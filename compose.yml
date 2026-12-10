@@ -12,6 +12,8 @@ services:
     environment:
       # direct, so the replica set member address meant for editors does not matter here
       MONGO_URI: "mongodb://${MONGO_READONLY_USERNAME:-takaweb}:${MONGO_READONLY_PASSWORD:?set MONGO_READONLY_PASSWORD}@mongo:${MONGO_PORT:-27017}/takatime?authSource=admin&directConnection=true"
+      # only set once MONGO_WRITER_PASSWORD is, the bridge stays off until then
+      MONGO_WRITER_URI: "${MONGO_WRITER_PASSWORD:+mongodb://${MONGO_WRITER_USERNAME:-takaweb-writer}:${MONGO_WRITER_PASSWORD}@mongo:${MONGO_PORT:-27017}/takatime?authSource=admin&directConnection=true}"
       TAKAWEB_URL: "${TAKAWEB_URL:-http://localhost:4321}"
       TAKAWEB_TRUSTED_PROXIES: "${TAKAWEB_TRUSTED_PROXIES:-0}"
       TAKAWEB_DATA_DIR: "/data"
@@ -75,6 +77,8 @@ services:
       MONGO_PASSWORD: "${MONGO_PASSWORD:?set MONGO_PASSWORD}"
       MONGO_READONLY_USERNAME: "${MONGO_READONLY_USERNAME:-takaweb}"
       MONGO_READONLY_PASSWORD: "${MONGO_READONLY_PASSWORD:?set MONGO_READONLY_PASSWORD}"
+      MONGO_WRITER_USERNAME: "${MONGO_WRITER_USERNAME:-takaweb-writer}"
+      MONGO_WRITER_PASSWORD: "${MONGO_WRITER_PASSWORD:-}"
       MONGO_PORT: "${MONGO_PORT:-27017}"
       MONGO_PUBLIC_HOST: "${MONGO_PUBLIC_HOST:-127.0.0.1}"
     configs:
@@ -85,13 +89,18 @@ services:
 configs:
   mongo-readonly-user:
     content: |
-      // set up the replica set and the read-only user takaweb connects with, safe to run on every start
+      // set up the replica set and the users takaweb connects with, safe to run on every start
       const env = process.env;
       const user = env.MONGO_READONLY_USERNAME;
+      const writer = env.MONGO_WRITER_USERNAME;
 
       // never touch the root user, updating it would strip its roles
       if (!user || user === env.MONGO_USERNAME) {
         throw new Error("MONGO_READONLY_USERNAME must be set and differ from MONGO_USERNAME");
+      }
+
+      if (env.MONGO_WRITER_PASSWORD && (!writer || writer === env.MONGO_USERNAME || writer === user)) {
+        throw new Error("MONGO_WRITER_USERNAME must be set and differ from MONGO_USERNAME and MONGO_READONLY_USERNAME");
       }
 
       // direct, the member is not reachable under its own address before the set exists
@@ -144,6 +153,32 @@ configs:
       } else {
         admin.createUser({ user: user, ...options });
         print("created read-only user " + user);
+      }
+
+      // the bridge finds logs by time to skip ones it already stored, this also creates the collection
+      admin.getSiblingDB("takatime").logs.createIndex({ timestamp: 1 });
+
+      // the bridge's writer may only find and insert logs, it can never change or delete them
+      const privileges = [{ resource: { db: "takatime", collection: "logs" }, actions: ["find", "insert"] }];
+
+      if (admin.getRole("takawebWriter")) {
+        admin.updateRole("takawebWriter", { privileges: privileges, roles: [] });
+      } else {
+        admin.createRole({ role: "takawebWriter", privileges: privileges, roles: [] });
+      }
+
+      if (!env.MONGO_WRITER_PASSWORD) {
+        // turning the bridge off again also takes the writer's access away
+        if (writer && admin.getUser(writer)) {
+          admin.dropUser(writer);
+          print("removed writer " + writer + ", MONGO_WRITER_PASSWORD is not set");
+        }
+      } else if (admin.getUser(writer)) {
+        admin.updateUser(writer, { pwd: env.MONGO_WRITER_PASSWORD, roles: ["takawebWriter"] });
+        print("updated writer " + writer);
+      } else {
+        admin.createUser({ user: writer, pwd: env.MONGO_WRITER_PASSWORD, roles: ["takawebWriter"] });
+        print("created writer " + writer);
       }
 
 volumes:
