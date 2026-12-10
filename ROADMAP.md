@@ -42,7 +42,9 @@ What `taka-upload` does is small and predictable, which keeps the gateway small 
 2. Pings the server.
 3. Runs `insertMany` on `takatime.logs`.
 
-Entries are saved to a local offline queue first and only removed once the insert succeeds, so a failed upload is retried on the next run. The driver sets each document's `_id` on the client, which lets TakaWeb treat a retried entry it already has as a success instead of a duplicate.
+Entries are saved to a local offline queue first and only removed once the insert succeeds, so a failed upload is retried on the next run. The queue drains in batches of 50, each over its own connection. `taka-upload` exits with 0 either way, so the reply to its insert is the only thing that decides whether an entry stays queued.
+
+A retried entry is read back from the queue and gets a new `_id` every time, so TakaWeb has to recognize entries it already stored by their content instead.
 
 ### Security model
 
@@ -56,12 +58,12 @@ Entries are saved to a local offline queue first and only removed once the inser
 
 Decoding and encoding the MongoDB messages `taka-upload` sends, tested against real recorded traffic.
 
-- [ ] Finish the decoder: message header, `OP_QUERY`, `OP_MSG` (kind 0 and kind 1 sections, optional checksum) and `OP_REPLY`. Anything else is kept raw.
-- [ ] Fix the `Header.opCode` type, which currently refers to the whole `OP` object instead of one of its values.
-- [ ] Add encoders for the replies the gateway sends back (`OP_REPLY` for the legacy handshake, `OP_MSG` for everything after).
-- [ ] Complete `just wire-record`: start a throwaway MongoDB on `127.0.0.1:27018`, always remove it on exit, and wait until it answers a ping.
-- [ ] Add `scripts/wire/scenarios.ts` and a recording proxy that runs `taka-upload` through typical cases (first upload, a batch from the offline queue, an unreachable server) and saves the traffic to `tests/fixtures/wire`.
-- [ ] Unit tests for decoding and encoding, driven by those fixtures.
+- [x] Finish the decoder: message header, `OP_QUERY`, `OP_MSG` (kind 0 and kind 1 sections, optional checksum) and `OP_REPLY`. Anything else is kept raw.
+- [x] Fix the `Header.opCode` type, which currently refers to the whole `OP` object instead of one of its values.
+- [x] Add encoders for the replies the gateway sends back (`OP_REPLY` for the legacy handshake, `OP_MSG` for everything after).
+- [x] Complete `just wire-record`: start a throwaway MongoDB on `127.0.0.1:27018`, always remove it on exit, and wait until it answers a ping.
+- [x] Add `scripts/wire/scenarios.ts` and a recording proxy that runs `taka-upload` through typical cases (a first upload, a drained offline queue, more than one batch, a refused insert) and saves the traffic to `tests/fixtures/wire`.
+- [x] Unit tests for decoding and encoding, driven by those fixtures.
 
 ### 2. Local gateway
 
@@ -88,7 +90,7 @@ The server side: a writer user, device tokens and the endpoint the gateway talks
 - [ ] Exempt only this route from the session redirect and cross-site form checks. It accepts JSON only and never reads cookies.
 - [ ] Limit the body size and the number of documents per request.
 - [ ] Validate every document: known fields only, expected types, length limits on strings, a sane duration and a timestamp that is neither far in the past nor in the future.
-- [ ] Insert unordered, and count duplicate `_id` errors as success so retries are safe.
+- [ ] Skip entries that are already stored, matched by their content (timestamp, file, project, duration, editor and system), so retries are safe. Their `_id` changes on every retry, so it cannot be used for this.
 - [ ] Rate limit per token, and failed authentication per address.
 - [ ] Update the last used time of the token.
 - [ ] Tests for authentication, validation, duplicates, limits and revoked tokens.
