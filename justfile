@@ -74,15 +74,28 @@ logs *services:
 mongosh:
     docker compose exec mongo mongosh --port "${MONGO_PORT:-27017}" -u "$MONGO_USERNAME" -p "$MONGO_PASSWORD" --authenticationDatabase admin
 
-# record what taka-upload sends to mongo into tests/fixtures/wire
-wire-record:
+# record what taka-upload sends to mongo into tests/fixtures/wire, optionally only some scenarios
+wire-record *scenarios:
     #!/usr/bin/env bash
     set -euo pipefail
-    # todo: start a throwaway standalone mongo:8 named takaweb-wire on 127.0.0.1:27018
-    #       with MONGO_INITDB_ROOT_USERNAME and MONGO_INITDB_ROOT_PASSWORD both set to recorder
-    # todo: trap EXIT to docker rm -f the container, so a failed run never leaves it behind
-    # todo: wait until mongosh inside it answers db.adminCommand('ping').ok
-    bun scripts/wire/scenarios.ts
+    # set before starting it, so a failed run never leaves the container behind
+    trap 'docker rm -f takaweb-wire >/dev/null 2>&1 || true' EXIT
+    docker rm -f takaweb-wire >/dev/null 2>&1 || true
+    # a throwaway standalone mongo, its root user is only ever used here
+    docker run -d --name takaweb-wire -p 127.0.0.1:27018:27017 \
+        -e MONGO_INITDB_ROOT_USERNAME=recorder -e MONGO_INITDB_ROOT_PASSWORD=recorder \
+        mongo:8 >/dev/null
+    # the image runs a loopback-only mongod while it creates the user, then restarts it,
+    # so wait on the container's own address, which only the final mongod listens on
+    ip="$(docker inspect -f '{{{{range .NetworkSettings.Networks}}{{{{.IPAddress}}{{{{end}}' takaweb-wire)"
+    for attempt in $(seq 1 120); do
+        ok="$(docker exec takaweb-wire mongosh --host "$ip" -u recorder -p recorder --authenticationDatabase admin --quiet --eval "db.adminCommand('ping').ok" 2>/dev/null || true)"
+        if [ "$ok" = "1" ]; then break; fi
+        if [ "$attempt" = 120 ]; then echo "mongo never answered a ping" >&2; exit 1; fi
+        sleep 0.5
+    done
+    bun scripts/wire/scenarios.ts {{ scenarios }}
+    bunx prettier --write tests/fixtures/wire >/dev/null
 
 # start services and the astro dev server with hmr
 dev: up
