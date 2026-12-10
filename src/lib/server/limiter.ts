@@ -121,6 +121,10 @@ const create = () => ({
   wakatimeLookups: new Limiter(10, MINUTE),
   // import batches per session, an import retries once it may go on
   importBatches: new Limiter(600, MINUTE),
+  // unknown device tokens per address, kept apart from sign ins so a stale device never locks out the browser
+  ingestFailures: new Limiter(30, 15 * MINUTE),
+  // bridge uploads per device, a draining offline queue sends a few in a row
+  ingest: new Limiter(120, MINUTE),
   // destructive or heavy requests per session
   heavy: new Limiter(10, MINUTE),
   // light requests per session, such as settings changes and period details

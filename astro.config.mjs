@@ -92,6 +92,12 @@ export default defineConfig({
         access: "secret",
         optional: true,
       }),
+      // takatime mongo as a user that may only find and insert logs, for the bridge
+      MONGO_WRITER_URI: envField.string({
+        context: "server",
+        access: "secret",
+        optional: true,
+      }),
     },
   },
 })

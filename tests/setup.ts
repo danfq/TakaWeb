@@ -14,6 +14,7 @@ vi.mock("astro:env/server", () => ({
   TAKAWEB_URL: undefined,
   TAKAWEB_TRUSTED_PROXIES: 0,
   MONGO_URI: undefined,
+  MONGO_WRITER_URI: undefined,
 }))
 
 // every file starts from fresh modules, so its own mocks apply and no state leaks in from the last one

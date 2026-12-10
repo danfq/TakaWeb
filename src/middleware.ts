@@ -37,6 +37,9 @@ async function route(context: APIContext, next: MiddlewareNext): Promise<Respons
   context.locals.user = null
   context.locals.session = null
 
+  // devices authenticate with their own token, cookies are never read here
+  if (context.url.pathname === "/api/ingest") return next()
+
   // resolve the session
   const token = context.cookies.get(SESSION_COOKIE)?.value
 

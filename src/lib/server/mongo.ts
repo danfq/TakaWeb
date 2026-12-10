@@ -1,5 +1,5 @@
 import { MongoClient, type Collection, type Document } from "mongodb"
-import { MONGO_URI } from "astro:env/server"
+import { MONGO_URI, MONGO_WRITER_URI } from "astro:env/server"
 
 /**
  * takatime always writes here, regardless of the uri path
@@ -7,9 +7,10 @@ import { MONGO_URI } from "astro:env/server"
 const DATABASE = "takatime"
 const COLLECTION = "logs"
 
-// reuse the client across dev reloads
+// reuse the clients across dev reloads
 const globals = globalThis as typeof globalThis & {
   __takawebMongo?: MongoClient
+  __takawebMongoWriter?: MongoClient
 }
 
 /**
@@ -18,6 +19,13 @@ const globals = globalThis as typeof globalThis & {
  * @returns {boolean} whether MONGO_URI is set
  */
 export const hasMongo = (): boolean => !!MONGO_URI
+
+/**
+ * whether takaweb may write logs, which only the bridge does
+ *
+ * @returns {boolean} whether MONGO_WRITER_URI is set
+ */
+export const hasWriter = (): boolean => !!MONGO_WRITER_URI
 
 /**
  * get the shared mongo client, connecting lazily on first use
@@ -34,6 +42,20 @@ function client(): MongoClient {
 }
 
 /**
+ * get the writer client, kept apart so everything else stays read-only
+ *
+ * @returns {MongoClient} client
+ */
+function writer(): MongoClient {
+  if (!MONGO_WRITER_URI) throw new Error("MONGO_WRITER_URI is not set")
+
+  return (globals.__takawebMongoWriter ??= new MongoClient(MONGO_WRITER_URI, {
+    appName: "takaweb-ingest",
+    serverSelectionTimeoutMS: 5000,
+  }))
+}
+
+/**
  * get the takatime logs collection
  *
  * @returns {Collection<Document>} logs
@@ -41,14 +63,22 @@ function client(): MongoClient {
 export const logs = (): Collection<Document> => client().db(DATABASE).collection(COLLECTION)
 
 /**
- * close the client, for shutdown
+ * get the takatime logs collection as the writer, it may only find and insert logs
+ *
+ * @returns {Collection<Document>} logs
+ */
+export const writableLogs = (): Collection<Document> => writer().db(DATABASE).collection(COLLECTION)
+
+/**
+ * close the clients, for shutdown
  *
  * @returns {Promise<void>} resolves once closed
  */
 export async function closeMongo(): Promise<void> {
-  const current = globals.__takawebMongo
-  if (!current) return
+  const current = [globals.__takawebMongo, globals.__takawebMongoWriter]
 
   delete globals.__takawebMongo
-  await current.close()
+  delete globals.__takawebMongoWriter
+
+  await Promise.all(current.map((client) => client?.close()))
 }
