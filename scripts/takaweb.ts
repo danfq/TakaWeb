@@ -3,6 +3,7 @@ import { join, resolve } from "node:path"
 import type { DatabaseSync } from "node:sqlite"
 import { parseArgs } from "node:util"
 import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/account"
+import { createDeviceToken, listDevices, revokeDevice } from "@/lib/server/auth/device"
 import { hashPassword } from "@/lib/server/auth/password"
 import { openDatabase, transaction } from "@/lib/server/schema"
 
@@ -14,8 +15,11 @@ import { openDatabase, transaction } from "@/lib/server/schema"
 const USAGE = `Usage: takaweb <command> [options]
 
 Commands:
-  reset-password   Set a new admin password and sign out every session
-  disable-2fa      Turn off two-factor authentication, for a lost authenticator
+  reset-password        Set a new admin password and sign out every session
+  disable-2fa           Turn off two-factor authentication, for a lost authenticator
+  token create <name>   Create a device token, for an editor sending logs through the bridge
+  token list            List devices and when each last sent logs
+  token revoke <name>   Revoke a device's token, it stops working right away
 
 Options:
   --stdin          Read the new password from the first line of stdin instead of prompting
@@ -127,16 +131,25 @@ async function newPassword(stdin: boolean): Promise<string> {
 }
 
 /**
+ * open the server's database
+ *
+ * @returns {DatabaseSync} database
+ */
+function openServerDatabase(): DatabaseSync {
+  const file = join(resolve(process.env.TAKAWEB_DATA_DIR || "data"), "takaweb.db")
+
+  if (!existsSync(file)) fail(`no database at ${file}, check TAKAWEB_DATA_DIR`)
+
+  return openDatabase(file)
+}
+
+/**
  * open the server's database and find the admin
  *
  * @returns {{ database: DatabaseSync; admin: { id: number } }} database and admin
  */
 function openAdmin(): { database: DatabaseSync; admin: { id: number } } {
-  const file = join(resolve(process.env.TAKAWEB_DATA_DIR || "data"), "takaweb.db")
-
-  if (!existsSync(file)) fail(`no database at ${file}, check TAKAWEB_DATA_DIR`)
-
-  const database = openDatabase(file)
+  const database = openServerDatabase()
   const admin = database.prepare("SELECT id FROM user WHERE username = 'admin'").get() as
     { id: number } | undefined
 
@@ -191,6 +204,76 @@ function disableTwoFactor() {
   )
 }
 
+/**
+ * a date for the device list
+ *
+ * @param time epoch ms, null for never
+ *
+ * @returns {string} date
+ */
+const when = (time: number | null): string =>
+  time === null ? "never" : new Date(time).toISOString().replace("T", " ").slice(0, 16)
+
+/**
+ * manage device tokens
+ *
+ * @param action create, list or revoke
+ * @param name device name, for create and revoke
+ */
+function deviceToken(action: string | undefined, name: string | undefined) {
+  const database = openServerDatabase()
+
+  try {
+    switch (action) {
+      case "create": {
+        if (!name) fail("name the device, e.g. takaweb token create laptop")
+
+        let token: string
+
+        try {
+          token = createDeviceToken(database, name)
+        } catch (error) {
+          fail((error as Error).message)
+        }
+
+        console.log(`Token for ${name.trim()}, shown only once:\n\n  ${token}\n`)
+        console.log("Set it as TAKAWEB_TOKEN in ~/.takatime.json on that device, along with TAKAWEB_URL.")
+        break
+      }
+
+      case "list": {
+        const devices = listDevices(database)
+
+        if (!devices.length) {
+          console.log("No devices yet, create one with: takaweb token create <name>")
+          break
+        }
+
+        const width = Math.max(6, ...devices.map((device) => device.name.length))
+        console.log(`${"DEVICE".padEnd(width)}  CREATED (UTC)     LAST USED (UTC)`)
+
+        for (const device of devices) {
+          console.log(`${device.name.padEnd(width)}  ${when(device.createdAt)}  ${when(device.lastUsedAt)}`)
+        }
+
+        break
+      }
+
+      case "revoke":
+        if (!name) fail("name the device to revoke, see takaweb token list")
+        if (!revokeDevice(database, name)) fail(`no device named ${name.trim()}, see takaweb token list`)
+
+        console.log(`Revoked ${name.trim()}. It can no longer send logs.`)
+        break
+
+      default:
+        fail("use takaweb token create <name>, token list or token revoke <name>")
+    }
+  } finally {
+    database.close()
+  }
+}
+
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
@@ -212,6 +295,9 @@ switch (command) {
     break
   case "disable-2fa":
     disableTwoFactor()
+    break
+  case "token":
+    deviceToken(positionals[1], positionals.slice(2).join(" ") || undefined)
     break
   default:
     fail(`unknown command ${command}, see takaweb --help`)

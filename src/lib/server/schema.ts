@@ -106,6 +106,15 @@ const migrations: (string | ((database: DatabaseSync) => void))[] = [
     value BLOB NOT NULL
   ) WITHOUT ROWID;
   `,
+  // devices that may send logs through the bridge, only a hash of each token is kept
+  `
+  CREATE TABLE device_token (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL,
+    last_used_at INTEGER
+  ) WITHOUT ROWID;
+  `,
 ]
 
 /**
