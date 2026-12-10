@@ -1,0 +1,134 @@
+# Roadmap
+
+What is planned for TakaWeb, starting with the next milestone. Items are checked off as they land on `main`.
+
+- [Next: remote bridge](#next-remote-bridge)
+  - [Why](#why)
+  - [How it works](#how-it-works)
+  - [Security model](#security-model)
+  - [1. Wire protocol](#1-wire-protocol)
+  - [2. Local gateway](#2-local-gateway)
+  - [3. Ingest on TakaWeb](#3-ingest-on-takaweb)
+  - [4. Editor integration](#4-editor-integration)
+  - [5. Release and verification](#5-release-and-verification)
+- [Deployment checklist](#deployment-checklist)
+- [Later](#later)
+
+## Next: remote bridge
+
+Log coding time from editors on any machine to your own TakaWeb instance, over HTTPS, without exposing MongoDB.
+
+### Why
+
+Today, editors on other machines can only log by connecting straight to MongoDB. That means publishing the database port, handing every editor the root credentials, and keeping the port reachable through firewalls and VPNs. It also rules out instances behind an HTTP-only proxy or CDN, since those never carry raw MongoDB traffic.
+
+The bridge replaces that with a single HTTPS endpoint on TakaWeb and a revocable token per device. MongoDB stays on the server's loopback interface.
+
+### How it works
+
+```
+editor ──▶ taka-upload ──(mongo wire)──▶ local gateway (127.0.0.1)
+                                              │
+                                              │ HTTPS, device token
+                                              ▼
+                              TakaWeb /api/ingest ──(insert-only user)──▶ MongoDB
+```
+
+TakaTime's `taka-upload` binary only speaks the MongoDB wire protocol, and it is used as is. A small local gateway answers it on loopback as if it were MongoDB, then forwards its inserts to TakaWeb over HTTPS.
+
+What `taka-upload` does is small and predictable, which keeps the gateway small too:
+
+1. Connects and runs the handshake (`hello`, sent as a legacy `OP_QUERY` first, then over `OP_MSG`).
+2. Pings the server.
+3. Runs `insertMany` on `takatime.logs`.
+
+Entries are saved to a local offline queue first and only removed once the insert succeeds, so a failed upload is retried on the next run. The driver sets each document's `_id` on the client, which lets TakaWeb treat a retried entry it already has as a success instead of a duplicate.
+
+### Security model
+
+- **MongoDB is never exposed.** It keeps listening on loopback only, and the bridge works through any HTTPS proxy or CDN.
+- **Tokens can only add logs.** A device token cannot read, change or delete anything, and cannot sign in to the dashboard.
+- **Least privilege on the server.** TakaWeb writes through a dedicated user that can only insert into `takatime.logs`. Reads keep using the existing read-only user, and the root user is never used by TakaWeb.
+- **Per device and revocable.** Each editor machine gets its own token, stored only as a hash, so one lost laptop can be cut off without touching the others.
+- **Narrow surface.** The gateway answers only the commands listed above and refuses everything else.
+
+### 1. Wire protocol
+
+Decoding and encoding the MongoDB messages `taka-upload` sends, tested against real recorded traffic.
+
+- [ ] Finish the decoder: message header, `OP_QUERY`, `OP_MSG` (kind 0 and kind 1 sections, optional checksum) and `OP_REPLY`. Anything else is kept raw.
+- [ ] Fix the `Header.opCode` type, which currently refers to the whole `OP` object instead of one of its values.
+- [ ] Add encoders for the replies the gateway sends back (`OP_REPLY` for the legacy handshake, `OP_MSG` for everything after).
+- [ ] Complete `just wire-record`: start a throwaway MongoDB on `127.0.0.1:27018`, always remove it on exit, and wait until it answers a ping.
+- [ ] Add `scripts/wire/scenarios.ts` and a recording proxy that runs `taka-upload` through typical cases (first upload, a batch from the offline queue, an unreachable server) and saves the traffic to `tests/fixtures/wire`.
+- [ ] Unit tests for decoding and encoding, driven by those fixtures.
+
+### 2. Local gateway
+
+A loopback listener that stands in for MongoDB and forwards inserts to TakaWeb.
+
+- [ ] Listen on `127.0.0.1` only, on a random free port by default.
+- [ ] Answer the handshake as a standalone server: `hello` and `isMaster`, advertising wire versions the bundled driver accepts and no compression, authentication, or `topologyVersion` (so the driver never starts streaming monitoring).
+- [ ] Answer `ping`, `buildInfo` and `endSessions`.
+- [ ] Accept `insert` on `takatime.logs` only and forward the documents to TakaWeb in one request.
+- [ ] Refuse every other command and namespace with `ok: 0`.
+- [ ] When TakaWeb is unreachable or refuses the batch, reply with a write error, so `taka-upload` keeps the entries in its offline queue.
+- [ ] Tests covering the full exchange against the recorded fixtures, including failure cases.
+- [ ] Move the code out of `scripts/dev` into a module that editor integrations can use.
+
+### 3. Ingest on TakaWeb
+
+The server side: a writer user, device tokens and the endpoint the gateway talks to.
+
+- [ ] **Writer user**: `mongo-init` creates and syncs a user with a custom role allowing only `insert` on `takatime.logs`, from a new `MONGO_WRITER_USERNAME` and `MONGO_WRITER_PASSWORD`.
+- [ ] Pass TakaWeb a separate writer connection string, keeping the read-only one for everything else.
+- [ ] **Device tokens**: a migration for a `device_token` table (name, token hash, created, last used, revoked).
+- [ ] `takaweb token create`, `takaweb token list` and `takaweb token revoke` in the maintenance CLI. A new token is shown once and never stored in plain text.
+- [ ] **Endpoint**: `POST /api/ingest`, authenticated with `Authorization: Bearer <token>`.
+- [ ] Exempt only this route from the session redirect and cross-site form checks. It accepts JSON only and never reads cookies.
+- [ ] Limit the body size and the number of documents per request.
+- [ ] Validate every document: known fields only, expected types, length limits on strings, a sane duration and a timestamp that is neither far in the past nor in the future.
+- [ ] Insert unordered, and count duplicate `_id` errors as success so retries are safe.
+- [ ] Rate limit per token, and failed authentication per address.
+- [ ] Update the last used time of the token.
+- [ ] Tests for authentication, validation, duplicates, limits and revoked tokens.
+
+Live updates need no changes: new logs reach the dashboard through the existing change stream.
+
+### 4. Editor integration
+
+Starting with Zed, through the TakaTime extension's language server.
+
+- [ ] Read `TAKAWEB_URL` and `TAKAWEB_TOKEN` from `~/.takatime.json`, next to the existing `MONGO_URI`. Other TakaTime plugins ignore the extra keys.
+- [ ] When both are set, start the gateway alongside the language server and pass `taka-upload` `-uri mongodb://127.0.0.1:<port>/?directConnection=true`.
+- [ ] Fall back to `MONGO_URI` when the bridge is not configured, so direct connections keep working.
+- [ ] Restrict `~/.takatime.json` to the current user (`0600`) once it holds a token.
+- [ ] Check the connection on startup through `/api/health`, and show a clear message when the token is rejected.
+- [ ] Document the setup in the extension's README.
+
+### 5. Release and verification
+
+- [ ] Update the README and guide: TakaWeb now writes to MongoDB, through the writer user and only through `/api/ingest`. Add a "Connect an editor through TakaWeb" section, and cover tokens in the Security section.
+- [ ] Add the new variables to `.env.example`, `compose.yml` and the configuration table.
+- [ ] Confirm that CDN bot protection or firewall rules do not challenge the gateway's requests.
+- [ ] Cut a release and deploy it.
+- [ ] End to end: create a token, configure an editor, edit a file and see it on the dashboard live.
+- [ ] Offline: cut the network, keep editing, restore it, and check that the queued entries arrive once and only once.
+
+## Deployment checklist
+
+Worth checking on any instance before using the bridge, since it makes TakaWeb reachable by editors and not only by a browser.
+
+- [ ] `TAKAWEB_URL` is the public `https://` address. Anything else leaves session cookies without `Secure` and turns off HSTS.
+- [ ] `TAKAWEB_TRUSTED_PROXIES` matches every proxy in front of TakaWeb, CDN included, and each of them is set up to trust the one before it. Otherwise every visitor shares the proxy's address, which breaks rate limits and the session list.
+- [ ] When a CDN sits in front, the origin only accepts connections from the CDN.
+- [ ] MongoDB stays bound to `127.0.0.1`.
+- [ ] TakaWeb's container only gets the read-only and writer credentials, never the root password.
+
+## Later
+
+- Manage device tokens from **Settings**, with when each one was last used.
+- A standalone `takaweb bridge` command, so the TakaTime plugins for VS Code, JetBrains and Neovim can use the bridge too.
+- Scheduled backups of the TakaTime database.
+- More import sources beyond WakaTime.
+- Languages other than English.
