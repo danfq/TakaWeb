@@ -1,5 +1,5 @@
 import { createServer, type AddressInfo, type Server, type Socket } from "node:net"
-import type { Document } from "mongodb"
+import type { Document } from "bson"
 import { MSG_FLAGS, MessageReader, MAX_MESSAGE_SIZE, command, decode, type Packet } from "./decode"
 import { legacyReply, msgReply } from "./encode"
 

@@ -1,4 +1,4 @@
-import { BSON, type Document } from "mongodb"
+import { BSON, type Document } from "bson"
 import { crc32c } from "./crc32c"
 
 /**
