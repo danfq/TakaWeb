@@ -23,7 +23,8 @@ TakaTime's editor plugins log your coding time to a MongoDB database you own. Ta
 - **Live**: new activity shows up the moment your editor logs it, no refreshing.
 - **Any range**: today, the last 7 or 30 days, the past year or all time, and details for any day or month.
 - **Filters**: narrow everything down to one project, language, editor or system.
-- **Private by default**: runs on your own server, behind your own password and optional two-factor authentication. TakaWeb only ever reads your TakaTime data.
+- **Private by default**: runs on your own server, behind your own password and optional two-factor authentication. TakaWeb only reads your TakaTime data, unless you turn on the bridge, which can add logs and nothing else.
+- **Bridge**: log from editors on any machine over HTTPS, with a revocable token per device, without exposing MongoDB.
 - **Settings that follow you**: preferences are saved to your account and sync across devices.
 - **Import from WakaTime**: bring your older coding history along.
 - **Backups**: download everything as JSON, ZIP or TAR.GZ.

@@ -5,6 +5,7 @@ Everything beyond the basics in the [README](../README.md): how TakaWeb fits tog
 - [How it works](#how-it-works)
 - [Configuration](#configuration)
 - [Reaching MongoDB from other machines](#reaching-mongodb-from-other-machines)
+- [The bridge](#the-bridge)
 - [Running behind a reverse proxy](#running-behind-a-reverse-proxy)
 - [Your account](#your-account)
 - [Settings](#settings)
@@ -19,17 +20,17 @@ Everything beyond the basics in the [README](../README.md): how TakaWeb fits tog
 
 ```
 editors ──(TakaTime plugins)──▶ MongoDB ──(read-only)──▶ TakaWeb ──▶ your browser
-                                                           │
-                                                      SQLite (data dir)
+   │                               ▲                       │
+   └──(bridge, HTTPS)──▶ TakaWeb ──┘ (insert-only)    SQLite (data dir)
 ```
 
-- **MongoDB** holds your TakaTime logs. Editors write to it, TakaWeb only reads it, through a user that has the `read` role on the `takatime` database and nothing else.
+- **MongoDB** holds your TakaTime logs. Editors write to it directly, or through TakaWeb's [bridge](#the-bridge). TakaWeb reads it through a user that has the `read` role on the `takatime` database and nothing else. With the bridge on, it also adds logs through a second user that can do nothing but find and insert them.
 - **SQLite** holds everything TakaWeb owns: the account, sessions, settings and imported history. It lives in the data directory (`/data` in the container, `./data` when run from source) and never touches MongoDB.
 - **The dashboard** is rendered on the server, so it opens with your data already in place, then stays live over a server-sent event stream.
 
 ### Why MongoDB runs as a replica set
 
-Live updates come from MongoDB change streams, which only exist on replica sets. The bundled `compose.yml` runs a single-node replica set for this, and the `mongo-init` service sets it up, along with the read-only user, on every start.
+Live updates come from MongoDB change streams, which only exist on replica sets. The bundled `compose.yml` runs a single-node replica set for this, and the `mongo-init` service sets it up, along with TakaWeb's users, on every start.
 
 If you point TakaWeb at a standalone MongoDB instead, it still works, but the dashboard only shows what was there when it loaded and says that live updates are off.
 
@@ -47,6 +48,8 @@ TakaWeb keeps your logs in memory and caches totals per day for each view, so ne
 | `MONGO_PASSWORD`          |                         | Its password. Required, only applied when the database is first created.                                                 |
 | `MONGO_READONLY_USERNAME` | `takaweb`               | The read-only user TakaWeb connects with. Must differ from `MONGO_USERNAME`.                                             |
 | `MONGO_READONLY_PASSWORD` |                         | Its password. Required, kept in sync on every start.                                                                     |
+| `MONGO_WRITER_USERNAME`   | `takaweb-writer`        | The user the [bridge](#the-bridge) adds logs with. Must differ from both users above.                                    |
+| `MONGO_WRITER_PASSWORD`   |                         | Its password. Setting it turns the bridge on, leaving it empty keeps it off. Kept in sync on every start.                |
 | `MONGO_BIND`              | `127.0.0.1`             | Interface MongoDB is published on. Use `0.0.0.0` to reach it from other machines.                                        |
 | `MONGO_PORT`              | `27017`                 | Port MongoDB listens and is published on.                                                                                |
 | `MONGO_PUBLIC_HOST`       | `127.0.0.1`             | Host other machines reach MongoDB at. See [Reaching MongoDB from other machines](#reaching-mongodb-from-other-machines). |
@@ -60,6 +63,7 @@ When running the image or the server without Compose, two more apply:
 | Variable           | Default | Description                                                                          |
 | :----------------- | :------ | :----------------------------------------------------------------------------------- |
 | `MONGO_URI`        |         | Connection string for the TakaTime MongoDB, ideally as a read-only user.             |
+| `MONGO_WRITER_URI` |         | Connection string for the bridge's writer. Leave it unset to keep the bridge off.    |
 | `TAKAWEB_DATA_DIR` | `data`  | Where the SQLite database lives. The image sets it to `/data`, mount a volume there. |
 | `HOST`, `PORT`     |         | Interface and port the server listens on. The image uses `0.0.0.0` and `4321`.       |
 
@@ -73,7 +77,43 @@ To log from editors on other machines:
 
 MongoDB hands clients the replica set member's address, which is why `MONGO_PUBLIC_HOST` has to be reachable from your editors. With `directConnection=true` they skip that step and connect straight to the host you gave them.
 
-Only expose MongoDB on networks you trust, or behind a VPN.
+Only expose MongoDB on networks you trust, or behind a VPN. The [bridge](#the-bridge) avoids exposing it at all.
+
+## The bridge
+
+The bridge lets editors on any machine log to your TakaWeb over HTTPS, so MongoDB never has to be reachable from outside the server. Each device gets its own token, which can add logs and nothing else.
+
+On the device, a small local gateway stands in for MongoDB: the TakaTime uploader talks to it as usual, and it sends the logs on to TakaWeb's `/api/ingest` with the device's token. TakaWeb checks every log, skips ones it already stored, and adds the rest through a MongoDB user that can only find and insert logs.
+
+### Turning it on
+
+1. Set `MONGO_WRITER_PASSWORD` in `.env`. You can generate one with `openssl rand -hex 24`.
+2. Restart: `docker compose up -d`. The `mongo-init` service creates the writer, and TakaWeb starts taking logs.
+
+Clearing the password and restarting turns the bridge off again and removes the writer.
+
+### Device tokens
+
+Create a token for each device, on the server:
+
+```sh
+docker compose exec takaweb takaweb token create laptop
+```
+
+The token is shown once, and only a hash of it is kept, so store it right away. To see your devices and when each one last sent logs, or to cut one off:
+
+```sh
+docker compose exec takaweb takaweb token list
+docker compose exec takaweb takaweb token revoke laptop
+```
+
+A revoked token stops working right away. When running from source, use `bun run takaweb token ...` instead.
+
+### What gets stored
+
+- **Invalid logs are dropped**, such as ones with a negative duration or a timestamp more than a year old or more than a day ahead. Dropping them, instead of refusing the whole upload, keeps one bad log from blocking the device's queue. TakaWeb notes each drop in its logs.
+- **Retries are stored once.** A device that never heard back resends its logs later, and TakaWeb recognizes the ones it already has by their time, file, project, duration, editor and system.
+- **Nothing is lost while TakaWeb is unreachable.** The uploader keeps logs in a queue on the device until TakaWeb takes them.
 
 ## Running behind a reverse proxy
 
@@ -154,6 +194,8 @@ To slow down password guessing and keep the server responsive, TakaWeb limits ho
 | Wrong current password          | 5 per session per 15 minutes                  |
 | WakaTime lookups                | 10 per session per minute                     |
 | Import batches                  | 600 per session per minute                    |
+| Unknown device tokens           | 30 per address per 15 minutes                 |
+| Bridge uploads                  | 120 per device per minute                     |
 | Exports and removing imports    | 10 per session per minute                     |
 | Other requests, like settings   | 300 per session per minute                    |
 
@@ -175,7 +217,7 @@ The theme is the one exception: it stays with each browser, so every device can 
 2. Choose the exported file. TakaWeb reads it in the background, in your browser, so even exports of hundreds of megabytes keep the page responsive.
 3. Optionally, give it a WakaTime token from [wakatime.com/oauth](https://wakatime.com/oauth) to name editors and systems. Exports only refer to them by an internal ID, so without a token they show as Unknown. The token is used once and never stored.
 
-Imported time is kept in TakaWeb's own database. Your TakaTime database is never written to, so it only shows on TakaWeb. Importing the same export again changes nothing, overlapping exports can be imported in any order, and time both WakaTime and TakaTime tracked only counts once. You can remove everything you imported from the same place.
+Imported time is kept in TakaWeb's own database. Imports never write to your TakaTime database, so imported time only shows on TakaWeb. Importing the same export again changes nothing, overlapping exports can be imported in any order, and time both WakaTime and TakaTime tracked only counts once. You can remove everything you imported from the same place.
 
 WakaTime is the only source for now. Other sources are planned, and the database already keeps track of where imported time came from.
 
@@ -201,6 +243,8 @@ Everyone signs in again afterwards. TakaTime logs live in MongoDB, so back them 
 - **Passwords** are hashed with scrypt, and the cost is stored with each hash so it can be raised later.
 - **Two-factor authentication** uses standard TOTP codes (RFC 6238). A sign in waiting for its code expires after 5 minutes or 5 wrong codes, and a code that was used once is never accepted again.
 - **Sessions** are random tokens in an `HttpOnly`, `SameSite=Lax` cookie, marked `Secure` when served over HTTPS. Only a hash of each token is stored.
+- **Device tokens** for the bridge are random, stored only as a hash, and can only add logs: they cannot sign in, read anything or change what is stored. The local gateway only sends them over HTTPS, never follows redirects, and refuses every MongoDB command except adding logs.
+- **MongoDB users** are kept to what each part needs: TakaWeb reads through a user that can only read, and the bridge writes through one that can only find and insert logs. Neither can change or delete anything.
 - **Cross-site requests** are refused: forms must come from TakaWeb's own pages, and the import endpoint only takes JSON.
 - **Content Security Policy**: every page allows only the scripts and styles TakaWeb itself ships, by hash, and may not be framed.
 - **Headers**: every response also carries `X-Frame-Options`, `X-Content-Type-Options`, a same-origin `Referrer-Policy`, cross-origin isolation headers and a `Permissions-Policy`, plus `Strict-Transport-Security` when served over HTTPS.
@@ -245,11 +289,26 @@ The dev server has no Content Security Policy, Astro only applies it to builds. 
 | `src/lib/server`       | Server only: database, auth, imports, exports, shutdown |
 | `src/lib/server/stats` | Loading logs from MongoDB and computing the dashboard   |
 | `scripts`              | The `takaweb` CLI and the container healthcheck         |
+| `scripts/dev/gateway`  | The bridge's local gateway and MongoDB wire protocol    |
+| `scripts/wire`         | Records what the TakaTime uploader sends to MongoDB     |
 | `tests`                | The test suite                                          |
 
 ### Tests
 
 Tests run with Vitest against Astro's own Vite config. Each test file gets a fresh, temporary data directory, and none of them need MongoDB. The stats tests check the cached dashboard against a direct computation from every log, across timezones and daylight saving changes.
+
+The bridge's gateway is also tested against the real TakaTime uploader when it is around, which `just wire-record` downloads. Without it, those tests are skipped.
+
+### Wire recordings
+
+`tests/fixtures/wire` holds real traffic between the TakaTime uploader and MongoDB, which the gateway's tests are checked against. To record it again, for example after the uploader changes:
+
+```sh
+just wire-record           # every scenario
+just wire-record rejected  # only some
+```
+
+It starts a throwaway MongoDB on `127.0.0.1:27018`, removed again once done, and downloads the pinned uploader if needed.
 
 ## Releasing
 
