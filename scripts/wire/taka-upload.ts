@@ -27,28 +27,37 @@ const EXT = process.platform === "win32" ? ".exe" : ""
  */
 const CACHE = join(process.cwd(), "node_modules", ".cache", "takaweb-wire")
 
+const NAME = `taka-upload-${VERSION}${EXT}`
+
 /**
- * find `taka-upload`, downloading the pinned release when there is none yet
+ * find an existing `taka-upload`
  *
  * checks TAKA_UPLOAD, then the copy takatime plugins share, then the cache
+ *
+ * @returns {string | null} binary path, null when there is none
+ */
+export function findTakaUpload(): string | null {
+  const candidates = [process.env.TAKA_UPLOAD, join(homedir(), ".takatime", "bin", NAME), join(CACHE, NAME)]
+
+  return candidates.find((candidate) => candidate && existsSync(candidate)) ?? null
+}
+
+/**
+ * find `taka-upload`, downloading the pinned release when there is none yet
  *
  * @throws on unsupported platforms or failed downloads
  * @returns {Promise<string>} binary path
  */
 export async function takaUpload(): Promise<string> {
-  const name = `taka-upload-${VERSION}${EXT}`
-  const candidates = [process.env.TAKA_UPLOAD, join(homedir(), ".takatime", "bin", name), join(CACHE, name)]
-
-  for (const candidate of candidates) {
-    if (candidate && existsSync(candidate)) return candidate
-  }
+  const found = findTakaUpload()
+  if (found) return found
 
   const platform = `${process.platform}-${process.arch}`
   const target = TARGETS[platform]
   if (!target) throw new Error(`no taka-upload build for ${platform}, set TAKA_UPLOAD`)
 
   const url = `https://github.com/Rtarun3606k/TakaTime/releases/download/${VERSION}/taka-upload-${target}${EXT}`
-  const dest = join(CACHE, name)
+  const dest = join(CACHE, NAME)
   const tmp = `${dest}.${process.pid}.tmp`
 
   console.log(`downloading ${url}`)
