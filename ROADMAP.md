@@ -27,14 +27,16 @@ The bridge replaces that with a single HTTPS endpoint on TakaWeb and a revocable
 ### How it works
 
 ```
-editor ──▶ taka-upload ──(mongo wire)──▶ local gateway (127.0.0.1)
+editor ──▶ taka-upload ──(mongo wire)──▶ gateway in the plugin (127.0.0.1)
                                               │
                                               │ HTTPS, device token
                                               ▼
                               TakaWeb /api/ingest ──(insert-only user)──▶ MongoDB
 ```
 
-TakaTime's `taka-upload` binary only speaks the MongoDB wire protocol, and it is used as is. A small local gateway answers it on loopback as if it were MongoDB, then forwards its inserts to TakaWeb over HTTPS.
+TakaTime's `taka-upload` binary only speaks the MongoDB wire protocol, and it is used as is. A small gateway inside the editor plugin answers it on loopback as if it were MongoDB, then forwards its inserts to TakaWeb over HTTPS. Users only point the plugin at their TakaWeb with a token, there is nothing else to install.
+
+Each side owns its half and they only share the [ingest API](docs/guide.md#ingest-api): the gateway, its tests and the wire recordings live in the plugin that runs them, and TakaWeb holds the endpoint, tokens and writer.
 
 What `taka-upload` does is small and predictable, which keeps the gateway small too:
 
@@ -50,24 +52,24 @@ A retried entry is read back from the queue and gets a new `_id` every time, so 
 
 - **MongoDB is never exposed.** It keeps listening on loopback only, and the bridge works through any HTTPS proxy or CDN.
 - **Tokens can only add logs.** A device token cannot read, change or delete anything, and cannot sign in to the dashboard.
-- **Least privilege on the server.** TakaWeb writes through a dedicated user that can only insert into `takatime.logs`. Reads keep using the existing read-only user, and the root user is never used by TakaWeb.
+- **Least privilege on the server.** TakaWeb writes through a dedicated user that can only find and insert logs in `takatime.logs`. Reads keep using the existing read-only user, and the root user is never used by TakaWeb.
 - **Per device and revocable.** Each editor machine gets its own token, stored only as a hash, so one lost laptop can be cut off without touching the others.
 - **Narrow surface.** The gateway answers only the commands listed above and refuses everything else.
 
 ### 1. Wire protocol
 
-Decoding and encoding the MongoDB messages `taka-upload` sends, tested against real recorded traffic.
+Decoding and encoding the MongoDB messages `taka-upload` sends, tested against real recorded traffic. This lives in the TakaTime extension for Zed, under `takatime-ls`.
 
 - [x] Finish the decoder: message header, `OP_QUERY`, `OP_MSG` (kind 0 and kind 1 sections, optional checksum) and `OP_REPLY`. Anything else is kept raw.
 - [x] Fix the `Header.opCode` type, which currently refers to the whole `OP` object instead of one of its values.
 - [x] Add encoders for the replies the gateway sends back (`OP_REPLY` for the legacy handshake, `OP_MSG` for everything after).
-- [x] Complete `just wire-record`: start a throwaway MongoDB on `127.0.0.1:27018`, always remove it on exit, and wait until it answers a ping.
+- [x] Complete the wire recorder (now `bun run wire:record`): start a throwaway MongoDB on `127.0.0.1:27018`, always remove it on exit, and wait until it answers a ping.
 - [x] Add `scripts/wire/scenarios.ts` and a recording proxy that runs `taka-upload` through typical cases (a first upload, a drained offline queue, more than one batch, a refused insert) and saves the traffic to `tests/fixtures/wire`.
 - [x] Unit tests for decoding and encoding, driven by those fixtures.
 
 ### 2. Local gateway
 
-A loopback listener that stands in for MongoDB and forwards inserts to TakaWeb.
+A loopback listener that stands in for MongoDB and forwards inserts to TakaWeb, run by the editor plugin.
 
 - [x] Listen on `127.0.0.1` only, on a random free port by default.
 - [x] Answer the handshake as a standalone server: `hello` and `isMaster`, advertising wire versions the bundled driver accepts and no compression, authentication, or `topologyVersion` (so the driver never starts streaming monitoring).
@@ -77,7 +79,7 @@ A loopback listener that stands in for MongoDB and forwards inserts to TakaWeb.
 - [x] When TakaWeb is unreachable or refuses the batch, reply with an error, so `taka-upload` keeps the entries in its offline queue.
 - [x] Send batches to `/api/ingest` over HTTPS (plain HTTP only on loopback), without following redirects, and drop the meaningless `_id`.
 - [x] Tests covering the full exchange with the Node.js driver and the real `taka-upload`, including failure cases.
-- [ ] Move the code out of `scripts/dev` into a module that editor integrations can use.
+- [x] Move the gateway, its tests and the wire recordings into the TakaTime extension for Zed, which runs it, so neither side needs a shared package. TakaWeb keeps only the server side and documents the ingest API.
 
 ### 3. Ingest on TakaWeb
 
@@ -135,7 +137,7 @@ Worth checking on any instance before using the bridge, since it makes TakaWeb r
 ## Later
 
 - Manage device tokens from **Settings**, with when each one was last used.
-- A standalone `takaweb bridge` command, so the TakaTime plugins for VS Code, JetBrains and Neovim can use the bridge too.
+- Bridge support in the TakaTime plugins for other editors, such as VS Code, JetBrains and Neovim, each with the gateway built in like Zed's.
 - Scheduled backups of the TakaTime database.
 - More import sources beyond WakaTime.
 - Languages other than English.
