@@ -56,6 +56,8 @@ jobs:
     name: Publish image
     needs: release
     runs-on: ubuntu-latest
+    # a publish takes a few minutes, a stuck arm64 build would otherwise hold the runner for 6 hours
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
