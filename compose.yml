@@ -12,8 +12,8 @@ services:
     environment:
       # direct, so the replica set member address meant for editors does not matter here
       MONGO_URI: "mongodb://${MONGO_READONLY_USERNAME:-takaweb}:${MONGO_READONLY_PASSWORD:?set MONGO_READONLY_PASSWORD}@mongo:${MONGO_PORT:-27017}/takatime?authSource=admin&directConnection=true"
-      # only set once MONGO_WRITER_PASSWORD is, the bridge stays off until then
-      MONGO_WRITER_URI: "${MONGO_WRITER_PASSWORD:+mongodb://${MONGO_WRITER_USERNAME:-takaweb-writer}:${MONGO_WRITER_PASSWORD}@mongo:${MONGO_PORT:-27017}/takatime?authSource=admin&directConnection=true}"
+      # an empty password keeps the bridge off, plain defaults only since some hosts (e.g. coolify) cannot parse conditional ones
+      MONGO_WRITER_URI: "mongodb://${MONGO_WRITER_USERNAME:-takaweb-writer}:${MONGO_WRITER_PASSWORD:-}@mongo:${MONGO_PORT:-27017}/takatime?authSource=admin&directConnection=true"
       TAKAWEB_URL: "${TAKAWEB_URL:-http://localhost:4321}"
       TAKAWEB_TRUSTED_PROXIES: "${TAKAWEB_TRUSTED_PROXIES:-0}"
       TAKAWEB_DATA_DIR: "/data"

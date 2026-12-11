@@ -60,12 +60,12 @@ TakaWeb keeps your logs in memory and caches totals per day for each view, so ne
 
 When running the image or the server without Compose, two more apply:
 
-| Variable           | Default | Description                                                                          |
-| :----------------- | :------ | :----------------------------------------------------------------------------------- |
-| `MONGO_URI`        |         | Connection string for the TakaTime MongoDB, ideally as a read-only user.             |
-| `MONGO_WRITER_URI` |         | Connection string for the bridge's writer. Leave it unset to keep the bridge off.    |
-| `TAKAWEB_DATA_DIR` | `data`  | Where the SQLite database lives. The image sets it to `/data`, mount a volume there. |
-| `HOST`, `PORT`     |         | Interface and port the server listens on. The image uses `0.0.0.0` and `4321`.       |
+| Variable           | Default | Description                                                                                               |
+| :----------------- | :------ | :-------------------------------------------------------------------------------------------------------- |
+| `MONGO_URI`        |         | Connection string for the TakaTime MongoDB, ideally as a read-only user.                                  |
+| `MONGO_WRITER_URI` |         | Connection string for the bridge's writer. Leave it unset, or its password empty, to keep the bridge off. |
+| `TAKAWEB_DATA_DIR` | `data`  | Where the SQLite database lives. The image sets it to `/data`, mount a volume there.                      |
+| `HOST`, `PORT`     |         | Interface and port the server listens on. The image uses `0.0.0.0` and `4321`.                            |
 
 ## Reaching MongoDB from other machines
 

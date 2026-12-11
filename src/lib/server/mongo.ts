@@ -21,11 +21,22 @@ const globals = globalThis as typeof globalThis & {
 export const hasMongo = (): boolean => !!MONGO_URI
 
 /**
+ * whether a writer uri is usable, one with a user but an empty password means the bridge is off
+ * compose always passes one, built from MONGO_WRITER_PASSWORD even while that is empty
+ *
+ * @param uri writer connection string
+ *
+ * @returns {boolean} whether it is set and has a password
+ */
+export const isWriterUri = (uri: string | undefined): boolean =>
+  !!uri && !/^mongodb(\+srv)?:\/\/[^:@/]+:@/.test(uri.trim())
+
+/**
  * whether takaweb may write logs, which only the bridge does
  *
- * @returns {boolean} whether MONGO_WRITER_URI is set
+ * @returns {boolean} whether MONGO_WRITER_URI is set, with a password
  */
-export const hasWriter = (): boolean => !!MONGO_WRITER_URI
+export const hasWriter = (): boolean => isWriterUri(MONGO_WRITER_URI)
 
 /**
  * get the shared mongo client, connecting lazily on first use
