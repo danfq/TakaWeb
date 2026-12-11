@@ -62,7 +62,9 @@ Point the TakaTime plugin in each editor at the bundled database, using the valu
 mongodb://<MONGO_USERNAME>:<MONGO_PASSWORD>@<host>:<MONGO_PORT>/?authSource=admin&directConnection=true
 ```
 
-Use `localhost` as the host on the same machine. To log from other machines, see [Reaching MongoDB from other machines](docs/guide.md#reaching-mongodb-from-other-machines).
+Use `localhost` as the host on the same machine.
+
+To log from other machines, turn on [the bridge](docs/guide.md#the-bridge) and give each device its own token. The plugin then only needs your TakaWeb address and that token, and MongoDB stays private to the server.
 
 ## Everyday use
 

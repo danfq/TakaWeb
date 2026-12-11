@@ -83,7 +83,7 @@ Only expose MongoDB on networks you trust, or behind a VPN. The [bridge](#the-br
 
 The bridge lets editors on any machine log to your TakaWeb over HTTPS, so MongoDB never has to be reachable from outside the server. Each device gets its own token, which can add logs and nothing else.
 
-On the device, a small local gateway stands in for MongoDB: the TakaTime uploader talks to it as usual, and it sends the logs on to TakaWeb's `/api/ingest` with the device's token. TakaWeb checks every log, skips ones it already stored, and adds the rest through a MongoDB user that can only find and insert logs.
+On the device, the editor's TakaTime plugin runs a small local gateway that stands in for MongoDB: the TakaTime uploader talks to it as usual, and it sends the logs on to TakaWeb's `/api/ingest` with the device's token. TakaWeb checks every log, skips ones it already stored, and adds the rest through a MongoDB user that can only find and insert logs. There is nothing extra to install: point the plugin at your TakaWeb with a token, and that is it.
 
 ### Turning it on
 
@@ -109,11 +109,50 @@ docker compose exec takaweb takaweb token revoke laptop
 
 A revoked token stops working right away. When running from source, use `bun run takaweb token ...` instead.
 
+### Connecting an editor
+
+On the device, add your TakaWeb address and the device's token to `~/.takatime.json`:
+
+```json
+{
+  "TAKAWEB_URL": "https://taka.example.com",
+  "TAKAWEB_TOKEN": "takaweb_..."
+}
+```
+
+Plugins that support the bridge use it whenever both are set, instead of `MONGO_URI`. The [TakaTime extension for Zed](https://github.com/danfq/takatime-zed) supports it. The address has to use `https://`, except for `localhost` while developing.
+
 ### What gets stored
 
 - **Invalid logs are dropped**, such as ones with a negative duration or a timestamp more than a year old or more than a day ahead. Dropping them, instead of refusing the whole upload, keeps one bad log from blocking the device's queue. TakaWeb notes each drop in its logs.
 - **Retries are stored once.** A device that never heard back resends its logs later, and TakaWeb recognizes the ones it already has by their time, file, project, duration, editor and system.
 - **Nothing is lost while TakaWeb is unreachable.** The uploader keeps logs in a queue on the device until TakaWeb takes them.
+
+### Ingest API
+
+For plugin authors, this is all a plugin and TakaWeb share:
+
+```http
+POST /api/ingest
+Authorization: Bearer <device token>
+Content-Type: application/json
+
+{ "logs": [{ "name": "/path/to/file.ts", "project": "my-app", "timestamp": { "$date": "2026-12-10T12:00:00.000Z" }, "duration": 30, "date": "2026-12-10", "language": "TypeScript", "os": "darwin", "gitBranch": "main", "editor": "Zed" }] }
+```
+
+The body is relaxed [Extended JSON](https://www.mongodb.com/docs/manual/reference/mongodb-extended-json/), so timestamps keep their type. A request takes at most 1,000 logs and 1 MB.
+
+| Status | Meaning                                                                                                 |
+| :----- | :------------------------------------------------------------------------------------------------------ |
+| `200`  | Done with every log: `{ "stored": 1, "duplicates": 0, "rejected": 0 }`. Remove them all from the queue. |
+| `400`  | The body is not `{ "logs": [...] }` in valid JSON.                                                      |
+| `401`  | Unknown or revoked token.                                                                               |
+| `413`  | Too large, send fewer logs at once.                                                                     |
+| `415`  | Not sent as `application/json`.                                                                         |
+| `429`  | Too many requests or failed tokens, wait for `Retry-After` seconds.                                     |
+| `503`  | The bridge is off, or MongoDB is unavailable.                                                           |
+
+Anything other than a `200` means the batch was not taken, so keep the logs and send them again later. Any that were stored anyway count as duplicates then.
 
 ## Running behind a reverse proxy
 
@@ -243,7 +282,7 @@ Everyone signs in again afterwards. TakaTime logs live in MongoDB, so back them 
 - **Passwords** are hashed with scrypt, and the cost is stored with each hash so it can be raised later.
 - **Two-factor authentication** uses standard TOTP codes (RFC 6238). A sign in waiting for its code expires after 5 minutes or 5 wrong codes, and a code that was used once is never accepted again.
 - **Sessions** are random tokens in an `HttpOnly`, `SameSite=Lax` cookie, marked `Secure` when served over HTTPS. Only a hash of each token is stored.
-- **Device tokens** for the bridge are random, stored only as a hash, and can only add logs: they cannot sign in, read anything or change what is stored. The local gateway only sends them over HTTPS, never follows redirects, and refuses every MongoDB command except adding logs.
+- **Device tokens** for the bridge are random, stored only as a hash, and can only add logs: they cannot sign in, read anything or change what is stored. The plugin's local gateway only sends them over HTTPS, never follows redirects, and refuses every MongoDB command except adding logs.
 - **MongoDB users** are kept to what each part needs: TakaWeb reads through a user that can only read, and the bridge writes through one that can only find and insert logs. Neither can change or delete anything.
 - **Cross-site requests** are refused: forms must come from TakaWeb's own pages, and the import endpoint only takes JSON.
 - **Content Security Policy**: every page allows only the scripts and styles TakaWeb itself ships, by hash, and may not be framed.
@@ -289,26 +328,11 @@ The dev server has no Content Security Policy, Astro only applies it to builds. 
 | `src/lib/server`       | Server only: database, auth, imports, exports, shutdown |
 | `src/lib/server/stats` | Loading logs from MongoDB and computing the dashboard   |
 | `scripts`              | The `takaweb` CLI and the container healthcheck         |
-| `scripts/dev/gateway`  | The bridge's local gateway and MongoDB wire protocol    |
-| `scripts/wire`         | Records what the TakaTime uploader sends to MongoDB     |
 | `tests`                | The test suite                                          |
 
 ### Tests
 
 Tests run with Vitest against Astro's own Vite config. Each test file gets a fresh, temporary data directory, and none of them need MongoDB. The stats tests check the cached dashboard against a direct computation from every log, across timezones and daylight saving changes.
-
-The bridge's gateway is also tested against the real TakaTime uploader when it is around, which `just wire-record` downloads. Without it, those tests are skipped.
-
-### Wire recordings
-
-`tests/fixtures/wire` holds real traffic between the TakaTime uploader and MongoDB, which the gateway's tests are checked against. To record it again, for example after the uploader changes:
-
-```sh
-just wire-record           # every scenario
-just wire-record rejected  # only some
-```
-
-It starts a throwaway MongoDB on `127.0.0.1:27018`, removed again once done, and downloads the pinned uploader if needed.
 
 ## Releasing
 
