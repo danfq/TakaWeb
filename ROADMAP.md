@@ -124,7 +124,7 @@ Starting with Zed, through the TakaTime extension's language server.
 - [x] Confirm that CDN bot protection or firewall rules do not challenge the gateway's requests.
 - [x] Cut a release of TakaWeb and deploy it.
 - [ ] Release the TakaTime extension for Zed with the bridge.
-- [ ] End to end: create a token, configure an editor, edit a file and see it on the dashboard live.
+- [x] End to end: create a token, configure an editor, edit a file and see it on the dashboard live.
 - [ ] Offline: cut the network, keep editing, restore it, and check that the queued entries arrive once and only once.
 
 ## Deployment checklist
