@@ -17,6 +17,9 @@ services:
       TAKAWEB_URL: "${TAKAWEB_URL:-http://localhost:4321}"
       TAKAWEB_TRUSTED_PROXIES: "${TAKAWEB_TRUSTED_PROXIES:-0}"
       TAKAWEB_DATA_DIR: "/data"
+      # takaweb never needs the root password, but hosts like coolify hand every service the whole .env,
+      # a literal value here keeps it out of this container, empty would be filled back in by them
+      MONGO_PASSWORD: "unused"
     ports:
       - "${TAKAWEB_BIND:-127.0.0.1}:${TAKAWEB_PORT:-4321}:4321"
     volumes:
