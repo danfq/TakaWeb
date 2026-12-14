@@ -165,6 +165,18 @@ Put TakaWeb behind a reverse proxy such as Caddy or nginx to serve it over HTTPS
 
 `TAKAWEB_TRUSTED_PROXIES` tells TakaWeb to read the visitor's address from `X-Forwarded-For`, counting entries from the right, since anything to the left of what your proxies added is up to the visitor. Without it every visitor looks like your proxy, so one person's failed sign ins would lock everyone out, and the session list would only ever show the proxy's address. Leave it at `0` when TakaWeb is reached directly, or anyone could fake their address.
 
+### Behind a CDN
+
+A CDN such as Cloudflare is one more proxy, so count it too: with Cloudflare in front of your own reverse proxy, set `TAKAWEB_TRUSTED_PROXIES=2`.
+
+Your reverse proxy also has to trust the CDN's addresses, or it replaces the visitor's address the CDN sent with the CDN's own, and every visitor looks like the CDN again. Give it the CDN's published ranges, for example [Cloudflare's](https://www.cloudflare.com/ips/):
+
+- **Traefik**: `--entrypoints.https.forwardedHeaders.trustedIPs=<ranges>` on the entry point TakaWeb is served from.
+- **nginx**: `set_real_ip_from <range>;` for each range.
+- **Caddy**: `trusted_proxies static <ranges>` in the global `servers` options.
+
+The ranges change rarely, but they do change, so check them now and then. Requests that skip the CDN and reach your server directly are not trusted, so they cannot fake an address. If you want to refuse them altogether, allow only the CDN's ranges on TakaWeb's route in your reverse proxy. Keep that to TakaWeb's route if the same proxy serves other sites that are not behind the CDN.
+
 ## Your account
 
 TakaWeb has a single account, called `admin`.
@@ -283,7 +295,7 @@ Everyone signs in again afterwards. TakaTime logs live in MongoDB, so back them 
 - **Two-factor authentication** uses standard TOTP codes (RFC 6238). A sign in waiting for its code expires after 5 minutes or 5 wrong codes, and a code that was used once is never accepted again.
 - **Sessions** are random tokens in an `HttpOnly`, `SameSite=Lax` cookie, marked `Secure` when served over HTTPS. Only a hash of each token is stored.
 - **Device tokens** for the bridge are random, stored only as a hash, and can only add logs: they cannot sign in, read anything or change what is stored. The plugin's local gateway only sends them over HTTPS, never follows redirects, and refuses every MongoDB command except adding logs.
-- **MongoDB users** are kept to what each part needs: TakaWeb reads through a user that can only read, and the bridge writes through one that can only find and insert logs. Neither can change or delete anything.
+- **MongoDB users** are kept to what each part needs: TakaWeb reads through a user that can only read, and the bridge writes through one that can only find and insert logs. Neither can change or delete anything. TakaWeb's container never gets the root password, even on hosts that hand every service the whole `.env`.
 - **Cross-site requests** are refused: forms must come from TakaWeb's own pages, and the import endpoint only takes JSON.
 - **Content Security Policy**: every page allows only the scripts and styles TakaWeb itself ships, by hash, and may not be framed.
 - **Headers**: every response also carries `X-Frame-Options`, `X-Content-Type-Options`, a same-origin `Referrer-Policy`, cross-origin isolation headers and a `Permissions-Policy`, plus `Strict-Transport-Security` when served over HTTPS.
