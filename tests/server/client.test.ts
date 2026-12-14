@@ -29,6 +29,25 @@ describe("client address", () => {
     expect(clientIp(context("6.6.6.6, 203.0.113.7, 198.51.100.1"), 2)).toBe("203.0.113.7")
   })
 
+  // headers recorded from each reverse proxy set up as the guide says behind a cdn, from the cdn (198.51.100.1)
+  // forwarding visitor 203.0.113.7 who claimed 6.6.6.6, and straight from 192.0.2.66 claiming 1.2.3.4
+  test.each([
+    ["traefik", 2, "6.6.6.6, 203.0.113.7, 198.51.100.1", "192.0.2.66"],
+    ["caddy", 2, "6.6.6.6, 203.0.113.7, 198.51.100.1", "192.0.2.66"],
+    ["nginx", 1, "203.0.113.7", "192.0.2.66"],
+  ])(
+    "behind a cdn and %s, finds the visitor and ignores a header sent around the cdn",
+    (_, proxies, viaCdn, direct) => {
+      expect(clientIp(context(viaCdn), proxies)).toBe("203.0.113.7")
+      expect(clientIp(context(direct), proxies)).not.toBe("1.2.3.4")
+    }
+  )
+
+  test("is fooled by nginx's usual header behind a cdn, which the guide warns about", () => {
+    // $proxy_add_x_forwarded_for keeps a header sent straight to the server
+    expect(clientIp(context("1.2.3.4, 192.0.2.66"), 2)).toBe("1.2.3.4")
+  })
+
   test("falls back to the socket when the header is missing or malformed", () => {
     expect(clientIp(context(null), 1)).toBe("10.0.0.2")
     expect(clientIp(context("not-an-ip"), 1)).toBe("10.0.0.2")
