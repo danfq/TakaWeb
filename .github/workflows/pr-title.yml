@@ -1,8 +1,10 @@
 name: PR title
 
 # squash merges use the title as the commit, and nextver reads it for the version and release notes
+# pull_request, not pull_request_target: reading the title needs no base branch privileges, and the
+# pull_request_target runs started failing at startup with no error from github
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened]
 
 permissions:
