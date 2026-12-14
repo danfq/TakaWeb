@@ -167,15 +167,27 @@ Put TakaWeb behind a reverse proxy such as Caddy or nginx to serve it over HTTPS
 
 ### Behind a CDN
 
-A CDN such as Cloudflare is one more proxy, so count it too: with Cloudflare in front of your own reverse proxy, set `TAKAWEB_TRUSTED_PROXIES=2`.
+A CDN such as Cloudflare is one more proxy in front of TakaWeb. Your reverse proxy has to do two things for it:
 
-Your reverse proxy also has to trust the CDN's addresses, or it replaces the visitor's address the CDN sent with the CDN's own, and every visitor looks like the CDN again. Give it the CDN's published ranges, for example [Cloudflare's](https://www.cloudflare.com/ips/):
+- **Trust the CDN's published ranges**, for example [Cloudflare's](https://www.cloudflare.com/ips/), and keep the visitor's address the CDN sends. Otherwise every visitor looks like the CDN.
+- **Never pass on an `X-Forwarded-For` it got from anyone else.** Someone who finds your server's address can skip the CDN and send their own header, and if it reaches TakaWeb, they pick the address TakaWeb sees and get around every per-address limit.
 
-- **Traefik**: `--entrypoints.https.forwardedHeaders.trustedIPs=<ranges>` on the entry point TakaWeb is served from.
-- **nginx**: `set_real_ip_from <range>;` for each range.
-- **Caddy**: `trusted_proxies static <ranges>` in the global `servers` options.
+How to set it up, and what to set `TAKAWEB_TRUSTED_PROXIES` to, depends on the reverse proxy:
 
-The ranges change rarely, but they do change, so check them now and then. Requests that skip the CDN and reach your server directly are not trusted, so they cannot fake an address. If you want to refuse them altogether, allow only the CDN's ranges on TakaWeb's route in your reverse proxy. Keep that to TakaWeb's route if the same proxy serves other sites that are not behind the CDN.
+| Reverse proxy | Setting                                                                                                                                                          | `TAKAWEB_TRUSTED_PROXIES` |
+| :------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------ |
+| Traefik       | `--entrypoints.https.forwardedHeaders.trustedIPs=<ranges>` on the entry point TakaWeb is served from                                                             | `2`                       |
+| Caddy         | `trusted_proxies static <ranges>` in the global `servers` options                                                                                                | `2`                       |
+| nginx         | `set_real_ip_from <range>;` for each range, `real_ip_header X-Forwarded-For;` and `real_ip_recursive on;`, then `proxy_set_header X-Forwarded-For $remote_addr;` | `1`                       |
+
+Traefik and Caddy keep the header only on requests from the CDN, add the CDN's address to it, and replace it on any other request, so TakaWeb counts both proxies. nginx works out the visitor's address itself and passes on only that, so TakaWeb counts nginx alone.
+
+> [!WARNING]
+> Do not use nginx's usual `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` behind a CDN. It keeps whatever header a request came with, including one sent straight to your server.
+
+To check it, sign in and open **Settings → Account → Sessions**: your session should show your own address, not one of the CDN's. The ranges change rarely, but they do change, so check them now and then.
+
+If you would rather refuse requests that skip the CDN altogether, allow only the CDN's ranges on TakaWeb's route in your reverse proxy. Keep that to TakaWeb's route if the same proxy serves other sites that are not behind the CDN.
 
 ## Your account
 
