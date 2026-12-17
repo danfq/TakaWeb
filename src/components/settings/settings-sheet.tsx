@@ -1,13 +1,19 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { actions } from "astro:actions"
 import {
+  Clock,
+  Database,
   KeyRound,
+  LayoutDashboard,
   MonitorSmartphone,
   RotateCcw,
   Settings as SettingsIcon,
   ShieldCheck,
   ShieldOff,
+  UserRound,
+  type LucideIcon,
 } from "lucide-react"
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
 import {
   Field,
@@ -15,8 +21,6 @@ import {
   FieldDescription,
   FieldGroup,
   FieldLabel,
-  FieldLegend,
-  FieldSet,
   FieldTitle,
 } from "@/components/ui/field"
 import { Switch } from "@/components/ui/switch"
@@ -42,12 +46,25 @@ import { DEFAULT_SETTINGS, type Settings } from "@/lib/settings"
 import { RANGE_OPTIONS } from "@/lib/stats/view"
 
 /**
+ * settings categories in order, only one is open at a time
+ * the summary names what is inside, so a closed category still says where a setting lives
+ */
+const SECTIONS = {
+  display: { title: "Display", summary: "Time format and durations", icon: Clock },
+  dashboard: { title: "Dashboard", summary: "Starting range, tab title and privacy", icon: LayoutDashboard },
+  account: { title: "Account", summary: "Password, two-factor and sessions", icon: UserRound },
+  data: { title: "Data", summary: "WakaTime import and export", icon: Database },
+} satisfies Record<string, { title: string; summary: string; icon: LucideIcon }>
+
+type SectionId = keyof typeof SECTIONS
+
+/**
  * settings options, grouped by section in order
  * a segmented choice sits on one line with its label, a switch unless choices are given
  */
 const SETTINGS_OPTIONS: {
   id: keyof Settings
-  section: string
+  section: SectionId
   title: string
   // switches only, choices explain themselves through their titles
   description?: string
@@ -56,7 +73,7 @@ const SETTINGS_OPTIONS: {
 }[] = [
   {
     id: "timeFormat",
-    section: "Display",
+    section: "display",
     title: "Time format",
     choices: [
       { value: "auto", label: "Auto", title: "Follow your language" },
@@ -66,7 +83,7 @@ const SETTINGS_OPTIONS: {
   },
   {
     id: "durations",
-    section: "Display",
+    section: "display",
     title: "Durations",
     choices: [
       { value: "short", label: "3h 12m", title: "Hours and minutes" },
@@ -75,7 +92,7 @@ const SETTINGS_OPTIONS: {
   },
   {
     id: "defaultRange",
-    section: "Dashboard",
+    section: "dashboard",
     title: "Open on",
     choices: [
       { value: "last", label: "Last", title: "Wherever you left off" },
@@ -84,19 +101,17 @@ const SETTINGS_OPTIONS: {
   },
   {
     id: "tabTitle",
-    section: "Dashboard",
+    section: "dashboard",
     title: "Time in tab title",
     description: "Today's total, with a dot while you code.",
   },
   {
     id: "hideNames",
-    section: "Dashboard",
+    section: "dashboard",
     title: "Hide private details",
     description: "Blur names and IP addresses, and keep them out of the URL.",
   },
 ]
-
-const SECTIONS = [...new Set(SETTINGS_OPTIONS.map((option) => option.section))]
 
 /**
  * one setting, a segmented choice or a switch
@@ -151,19 +166,29 @@ function SettingField({
 }
 
 /**
- * a titled group of settings
+ * a category of settings that opens in place, closing whichever was open before
  */
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ id, children }: { id: SectionId; children: ReactNode }) {
+  const { title, summary, icon: Icon } = SECTIONS[id]
+
   return (
-    // legends sit outside the fieldset's flex layout, so their spacing comes from a margin
-    <FieldSet className="gap-0">
-      <FieldLegend
-        variant="label"
-        className="text-muted-foreground short:mb-3 shortest:mb-2 mb-4 text-xs tracking-wide uppercase">
-        {title}
-      </FieldLegend>
-      <FieldGroup className="short:gap-4 shorter:gap-3 shortest:gap-2 gap-5">{children}</FieldGroup>
-    </FieldSet>
+    <AccordionItem value={id}>
+      <AccordionTrigger>
+        <span className="flex min-w-0 items-center gap-3">
+          <span className="bg-muted text-muted-foreground group-aria-expanded/accordion-trigger:text-foreground flex size-9 shrink-0 items-center justify-center rounded-xl transition-colors">
+            <Icon className="size-4" />
+          </span>
+          <span className="flex min-w-0 flex-col gap-0.5">
+            {title}
+            <span className="text-muted-foreground truncate text-xs font-normal">{summary}</span>
+          </span>
+        </span>
+      </AccordionTrigger>
+
+      <AccordionContent>
+        <FieldGroup className="gap-5">{children}</FieldGroup>
+      </AccordionContent>
+    </AccordionItem>
   )
 }
 
@@ -196,7 +221,7 @@ function AccountSection({
   }
 
   return (
-    <Section title="Account">
+    <Section id="account">
       <Field orientation="horizontal">
         <FieldContent>
           <FieldTitle>Password</FieldTitle>
@@ -268,6 +293,8 @@ export default function SettingsSheet({ account }: { account: Account }) {
   const [open, setOpen] = useState(false)
   const [sessions, setSessions] = useState(account.sessions)
   const [twoFactor, setTwoFactor] = useState(account.twoFactor)
+  // kept out here, so reopening the sheet returns to the same category
+  const [section, setSection] = useState<SectionId[]>(["display"])
   const settings = useSettings()
   const error = useSettingsError()
   const { reset } = useSettingsStore()
@@ -345,33 +372,38 @@ export default function SettingsSheet({ account }: { account: Account }) {
           Reset
         </Button>
 
-        {/* never scrolls, spacing tightens and descriptions give way on shorter screens instead */}
-        <div className="short:gap-7 shorter:gap-5 shortest:gap-4 shortest:pb-4 shortest:[&_[data-slot=field-description]]:hidden shortest:[&_[data-slot=field]]:items-center flex min-h-0 flex-1 flex-col gap-9 overflow-hidden px-6 pt-2 pb-6">
+        <div className="shortest:pb-4 flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pt-2 pb-6">
           {error && (
-            <p role="alert" className="text-destructive -mb-5">
+            <p role="alert" className="text-destructive mb-2">
               {error}
             </p>
           )}
 
-          {SECTIONS.map((section) => (
-            <Section key={section} title={section}>
-              {SETTINGS_OPTIONS.filter((option) => option.section === section).map((option) => (
-                <SettingField key={option.id} option={option} value={settings[option.id]} />
-              ))}
+          {/* closed categories stay mounted, so their state survives switching and page search finds them */}
+          <Accordion
+            hiddenUntilFound
+            value={section}
+            onValueChange={(next) => setSection(next as SectionId[])}>
+            {(["display", "dashboard"] as const).map((id) => (
+              <Section key={id} id={id}>
+                {SETTINGS_OPTIONS.filter((option) => option.section === id).map((option) => (
+                  <SettingField key={option.id} option={option} value={settings[option.id]} />
+                ))}
+              </Section>
+            ))}
+
+            <AccountSection
+              sessions={sessions}
+              onSessions={setSessions}
+              twoFactor={twoFactor}
+              onTwoFactor={setTwoFactor}
+            />
+
+            <Section id="data">
+              <WakatimeImport imported={account.imported} />
+              <DataExport />
             </Section>
-          ))}
-
-          <AccountSection
-            sessions={sessions}
-            onSessions={setSessions}
-            twoFactor={twoFactor}
-            onTwoFactor={setTwoFactor}
-          />
-
-          <Section title="Data">
-            <WakatimeImport imported={account.imported} />
-            <DataExport />
-          </Section>
+          </Accordion>
         </div>
       </SheetContent>
     </Sheet>
