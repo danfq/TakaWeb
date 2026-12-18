@@ -16,6 +16,7 @@ export const CHOICES = {
 export const SWITCHES = {
   hideNames: false,
   tabTitle: false,
+  allowRemote: false,
 } as const
 
 export type TimeFormat = (typeof CHOICES.timeFormat)[number]

@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   ShieldOff,
   UserRound,
+  Antenna,
   type LucideIcon,
 } from "lucide-react"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
@@ -53,6 +54,7 @@ const SECTIONS = {
   display: { title: "Display", summary: "Time format and durations", icon: Clock },
   dashboard: { title: "Dashboard", summary: "Starting range, tab title and privacy", icon: LayoutDashboard },
   account: { title: "Account", summary: "Password, two-factor and sessions", icon: UserRound },
+  remote: { title: "Remote", summary: "TakaConnect", icon: Antenna },
   data: { title: "Data", summary: "WakaTime import and export", icon: Database },
 } satisfies Record<string, { title: string; summary: string; icon: LucideIcon }>
 
@@ -110,6 +112,12 @@ const SETTINGS_OPTIONS: {
     section: "dashboard",
     title: "Hide private details",
     description: "Blur names and IP addresses, and keep them out of the URL.",
+  },
+  {
+    id: "allowRemote",
+    section: "remote",
+    title: "Enable TakaConnect",
+    description: "Allow ingestion to remote instance(s).",
   },
 ]
 
@@ -398,6 +406,12 @@ export default function SettingsSheet({ account }: { account: Account }) {
               twoFactor={twoFactor}
               onTwoFactor={setTwoFactor}
             />
+
+            <Section id="remote">
+              {SETTINGS_OPTIONS.filter((option) => option.section === "remote").map((option) => (
+                <SettingField key={option.id} option={option} value={settings[option.id]} />
+              ))}
+            </Section>
 
             <Section id="data">
               <WakatimeImport imported={account.imported} />
