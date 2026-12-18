@@ -133,11 +133,11 @@ Starting with Zed, through the TakaTime extension's language server.
 
 Worth checking on any instance before using the bridge, since it makes TakaWeb reachable by editors and not only by a browser.
 
-- [ ] `TAKAWEB_URL` is the public `https://` address. Anything else leaves session cookies without `Secure` and turns off HSTS.
-- [ ] `TAKAWEB_TRUSTED_PROXIES` matches every proxy in front of TakaWeb, CDN included, and each of them is set up to trust the one before it. Otherwise every visitor shares the proxy's address, which breaks rate limits and the session list.
-- [ ] When a CDN sits in front, the origin only accepts connections from the CDN.
-- [ ] MongoDB stays bound to `127.0.0.1`.
-- [ ] TakaWeb's container only gets the read-only and writer credentials, never the root password.
+- [x] `TAKAWEB_URL` is the public `https://` address. Anything else leaves session cookies without `Secure` and turns off HSTS.
+- [x] `TAKAWEB_TRUSTED_PROXIES` matches every proxy in front of TakaWeb, CDN included, and each of them is set up to trust the one before it. Otherwise every visitor shares the proxy's address, which breaks rate limits and the session list.
+- [x] When a CDN sits in front, the origin only accepts connections from the CDN.
+- [x] MongoDB stays bound to `127.0.0.1`.
+- [x] TakaWeb's container only gets the read-only and writer credentials, never the root password.
 
 ## Later
 
