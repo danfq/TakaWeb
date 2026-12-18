@@ -3,7 +3,7 @@ import { join, resolve } from "node:path"
 import type { DatabaseSync } from "node:sqlite"
 import { parseArgs } from "node:util"
 import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/account"
-import { createDeviceToken, listDevices, revokeDevice } from "@/lib/server/auth/device"
+import { createDeviceToken, listDevices, revokeAllDevices, revokeDevice } from "@/lib/server/auth/device"
 import { hashPassword } from "@/lib/server/auth/password"
 import { openDatabase, transaction } from "@/lib/server/schema"
 
@@ -20,9 +20,11 @@ Commands:
   token create <name>   Create a device token, for an editor sending logs through the bridge
   token list            List devices and when each last sent logs
   token revoke <name>   Revoke a device's token, it stops working right away
+  token revoke --all    Revoke every device's token, for a lost device or session
 
 Options:
   --stdin          Read the new password from the first line of stdin instead of prompting
+  --all            With token revoke, revoke every device instead of one
   -h, --help       Show this help
 
 The database is read from TAKAWEB_DATA_DIR (default: ./data).`
@@ -219,8 +221,9 @@ const when = (time: number | null): string =>
  *
  * @param action create, list or revoke
  * @param name device name, for create and revoke
+ * @param all revoke every device instead of one
  */
-function deviceToken(action: string | undefined, name: string | undefined) {
+function deviceToken(action: string | undefined, name: string | undefined, all: boolean) {
   const database = openServerDatabase()
 
   try {
@@ -260,7 +263,20 @@ function deviceToken(action: string | undefined, name: string | undefined) {
       }
 
       case "revoke":
-        if (!name) fail("name the device to revoke, see takaweb token list")
+        if (all) {
+          if (name) fail("give a name or --all, not both")
+
+          const revoked = revokeAllDevices(database)
+
+          console.log(
+            revoked
+              ? `Revoked ${revoked} device${revoked === 1 ? "" : "s"}. None of them can send logs anymore.`
+              : "No devices to revoke."
+          )
+          break
+        }
+
+        if (!name) fail("name the device to revoke, or use --all, see takaweb token list")
         if (!revokeDevice(database, name)) fail(`no device named ${name.trim()}, see takaweb token list`)
 
         console.log(`Revoked ${name.trim()}. It can no longer send logs.`)
@@ -278,6 +294,7 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     stdin: { type: "boolean", default: false },
+    all: { type: "boolean", default: false },
     help: { type: "boolean", short: "h", default: false },
   },
 })
@@ -297,7 +314,7 @@ switch (command) {
     disableTwoFactor()
     break
   case "token":
-    deviceToken(positionals[1], positionals.slice(2).join(" ") || undefined)
+    deviceToken(positionals[1], positionals.slice(2).join(" ") || undefined, values.all)
     break
   default:
     fail(`unknown command ${command}, see takaweb --help`)
