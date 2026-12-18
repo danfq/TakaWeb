@@ -2,6 +2,7 @@ import { ActionError, defineAction, type ActionAPIContext } from "astro:actions"
 import { z } from "astro/zod"
 import { CODE_LENGTH, PASSWORD_MAX, PASSWORD_MIN, normalizeCode } from "@/lib/account"
 import { createAdmin, getAdmin, hasAdmin, setPasswordHash, verifySetupToken } from "@/lib/server/auth/admin"
+import { createDeviceToken, deviceName, listDevices, revokeDevice } from "@/lib/server/auth/device"
 import { hashPassword, verifyPassword } from "@/lib/server/auth/password"
 import {
   createSession,
@@ -26,6 +27,7 @@ import {
   startEnrollment,
 } from "@/lib/server/auth/two-factor"
 import { clientIp, userAgent } from "@/lib/server/client"
+import { db } from "@/lib/server/db"
 import { importedCount, removeImported } from "@/lib/server/imports"
 import { limits, type Limiter } from "@/lib/server/limiter"
 import { sealFilter } from "@/lib/server/seal"
@@ -53,6 +55,28 @@ const code = z
   .pipe(
     z.string().regex(new RegExp(`^\\d{${CODE_LENGTH}}$`), `Enter the ${CODE_LENGTH}-digit code from your app`)
   )
+
+/**
+ * a message from the cli's engine, as a sentence
+ *
+ * @param message lowercase message
+ *
+ * @returns {string} e.g. Give the device a name
+ */
+const sentence = (message: string): string => message.charAt(0).toUpperCase() + message.slice(1)
+
+/**
+ * a device name, checked by the same rules as takaweb token create
+ */
+const device = z.string().transform((name, context) => {
+  try {
+    return deviceName(name)
+  } catch (error) {
+    context.addIssue({ code: "custom", message: sentence((error as Error).message) })
+
+    return z.NEVER
+  }
+})
 
 /**
  * settings a change may carry, any subset of them
@@ -503,6 +527,61 @@ export const server = {
 
         disableTotp(user.id)
         console.log("[takaweb] two-factor authentication turned off")
+      },
+    }),
+  },
+
+  devices: {
+    /**
+     * every device with a token, like takaweb token list
+     */
+    list: defineAction({
+      handler: (_, context) => {
+        const { session } = assertUser(context)
+        assertNotLimited(limits.requests, session.id, true)
+
+        return listDevices(db)
+      },
+    }),
+
+    /**
+     * create a token for a device, like takaweb token create
+     * the token is returned once and never stored
+     */
+    create: defineAction({
+      accept: "form",
+      input: z.object({ name: device }),
+      handler: (input, context) => {
+        const { session } = assertUser(context)
+        assertNotLimited(limits.heavy, session.id, true)
+
+        let token: string
+
+        // the name is valid by now, so only a taken one is left to fail
+        try {
+          token = createDeviceToken(db, input.name)
+        } catch (error) {
+          throw new ActionError({ code: "CONFLICT", message: sentence((error as Error).message) })
+        }
+
+        console.log("[takaweb] device token created")
+
+        return { token, devices: listDevices(db) }
+      },
+    }),
+
+    /**
+     * revoke a device's token, like takaweb token revoke
+     */
+    revoke: defineAction({
+      input: z.object({ name: z.string().max(256) }),
+      handler: (input, context) => {
+        const { session } = assertUser(context)
+        assertNotLimited(limits.requests, session.id, true)
+
+        if (revokeDevice(db, input.name)) console.log("[takaweb] device token revoked")
+
+        return listDevices(db)
       },
     }),
   },
