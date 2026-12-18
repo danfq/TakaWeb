@@ -90,6 +90,7 @@ The server side: a writer user, device tokens and the endpoint the gateway talks
 - [x] Pass TakaWeb a separate writer connection string, keeping the read-only one for everything else.
 - [x] **Device tokens**: a migration for a `device_token` table (name, token hash, created, last used). Revoking a token deletes it.
 - [x] `takaweb token create`, `takaweb token list` and `takaweb token revoke` in the maintenance CLI. A new token is shown once and never stored in plain text.
+- [x] Manage device tokens from **Settings → Remote** too, with when each one was created and last used. It shares the CLI's rules, and revoking asks for confirmation first.
 - [x] **Endpoint**: `POST /api/ingest`, authenticated with `Authorization: Bearer <token>`, taking `{ "logs": [...] }` as relaxed Extended JSON.
 - [x] Exempt only this route from the session redirect and cross-site form checks. It accepts JSON only and never reads cookies.
 - [x] Limit the body size and the number of documents per request.
@@ -98,8 +99,9 @@ The server side: a writer user, device tokens and the endpoint the gateway talks
 - [x] Answer `{ "stored": n, "duplicates": n, "rejected": n }` once done with a batch, so every entry leaves the queue. Anything other than a 200 keeps the batch queued.
 - [x] Skip entries that are already stored, matched by their content (timestamp, file, project, duration, editor and system), so retries are safe. Their `_id` changes on every retry, so it cannot be used for this. Batches are stored one at a time, so the same batch sent twice at once is still stored once.
 - [x] Rate limit per token, and failed authentication per address.
+- [x] Take no logs until the admin account exists, and pause ingest from **Settings → Remote** with **Accept device logs**. Both answer `503`, so devices keep their logs queued.
 - [x] Update the last used time of the token.
-- [x] Tests for authentication, validation, duplicates, limits and revoked tokens.
+- [x] Tests for authentication, validation, duplicates, limits, revoked tokens and paused ingest.
 - [x] Checked end to end against a real MongoDB: the writer can find and insert logs and nothing else, and `taka-upload` uploads through the gateway, keeps its queue on a wrong token and is never stored twice.
 
 Live updates need no changes: new logs reach the dashboard through the existing change stream.
@@ -139,7 +141,6 @@ Worth checking on any instance before using the bridge, since it makes TakaWeb r
 
 ## Later
 
-- Manage device tokens from **Settings**, with when each one was last used.
 - Bridge support in the TakaTime plugins for other editors, such as VS Code, JetBrains and Neovim, each with the gateway built in like Zed's.
 - Scheduled backups of the TakaTime database.
 - More import sources beyond WakaTime.
