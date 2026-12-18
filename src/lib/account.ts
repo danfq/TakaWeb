@@ -1,3 +1,5 @@
+import type { Device } from "@/lib/server/auth/device"
+
 /**
  * a signed in session, as the session list shows it
  */
@@ -15,6 +17,8 @@ export type SessionInfo = {
  */
 export type Account = {
   sessions: SessionInfo[]
+  // devices with a token for the bridge
+  devices: Device[]
   // heartbeats imported from wakatime
   imported: number
   // whether signing in takes a code from an authenticator app
