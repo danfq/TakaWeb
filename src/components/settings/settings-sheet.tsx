@@ -3,6 +3,7 @@ import { actions } from "astro:actions"
 import {
   Clock,
   Database,
+  Key,
   KeyRound,
   LayoutDashboard,
   MonitorSmartphone,
@@ -36,12 +37,14 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet"
 import DataExport from "@/components/settings/data-export"
+import DevicesDialog from "@/components/settings/devices-dialog"
 import PasswordDialog from "@/components/settings/password-dialog"
 import SessionsDialog from "@/components/settings/sessions-dialog"
 import { useSettings, useSettingsError, useSettingsStore } from "@/components/settings/settings-store"
 import TwoFactorDialog from "@/components/settings/two-factor-dialog"
 import WakatimeImport from "@/components/settings/wakatime-import"
 import type { Account, SessionInfo } from "@/lib/account"
+import type { Device } from "@/lib/server/auth/device"
 import { keyboardMode } from "@/lib/focus"
 import { DEFAULT_SETTINGS, type Settings } from "@/lib/settings"
 import { RANGE_OPTIONS } from "@/lib/stats/view"
@@ -54,7 +57,7 @@ const SECTIONS = {
   display: { title: "Display", summary: "Time format and durations", icon: Clock },
   dashboard: { title: "Dashboard", summary: "Starting range, tab title and privacy", icon: LayoutDashboard },
   account: { title: "Account", summary: "Password, two-factor and sessions", icon: UserRound },
-  remote: { title: "Remote", summary: "TakaConnect", icon: Antenna },
+  remote: { title: "Remote", summary: "TakaConnect and device tokens", icon: Antenna },
   data: { title: "Data", summary: "WakaTime import and export", icon: Database },
 } satisfies Record<string, { title: string; summary: string; icon: LucideIcon }>
 
@@ -201,6 +204,46 @@ function Section({ id, children }: { id: SectionId; children: ReactNode }) {
 }
 
 /**
+ * remote switches and the devices allowed to send logs through the bridge
+ */
+function RemoteSection({
+  devices,
+  onDevices,
+}: {
+  devices: Device[]
+  onDevices: (devices: Device[]) => void
+}) {
+  const settings = useSettings()
+  const [managing, setManaging] = useState(false)
+
+  return (
+    <Section id="remote">
+      {SETTINGS_OPTIONS.filter((option) => option.section === "remote").map((option) => (
+        <SettingField key={option.id} option={option} value={settings[option.id]} />
+      ))}
+
+      <Field orientation="horizontal">
+        <FieldContent>
+          <FieldTitle>Device tokens</FieldTitle>
+          <FieldDescription>
+            {devices.length
+              ? `${devices.length} device${devices.length === 1 ? "" : "s"} can send logs.`
+              : "No devices can send logs yet."}
+          </FieldDescription>
+        </FieldContent>
+
+        <Button variant="secondary" size="sm" onClick={() => setManaging(true)}>
+          <Key />
+          Manage
+        </Button>
+
+        <DevicesDialog open={managing} onOpenChange={setManaging} devices={devices} onDevices={onDevices} />
+      </Field>
+    </Section>
+  )
+}
+
+/**
  * the account password, two-factor authentication and every signed in session
  */
 function AccountSection({
@@ -300,6 +343,7 @@ function AccountSection({
 export default function SettingsSheet({ account }: { account: Account }) {
   const [open, setOpen] = useState(false)
   const [sessions, setSessions] = useState(account.sessions)
+  const [devices, setDevices] = useState(account.devices)
   const [twoFactor, setTwoFactor] = useState(account.twoFactor)
   // kept out here, so reopening the sheet returns to the same category
   const [section, setSection] = useState<SectionId[]>(["display"])
@@ -337,13 +381,18 @@ export default function SettingsSheet({ account }: { account: Account }) {
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [])
 
-  // the rendered list shows right away, sign ins elsewhere since then fill in quietly
+  // the rendered lists show right away, sign ins and uploads elsewhere since then fill in quietly
   useEffect(() => {
     if (!open) return
 
     actions.auth
       .sessions()
       .then(({ data }) => data && setSessions(data))
+      .catch(() => {})
+
+    actions.devices
+      .list()
+      .then(({ data }) => data && setDevices(data))
       .catch(() => {})
   }, [open])
 
@@ -407,11 +456,7 @@ export default function SettingsSheet({ account }: { account: Account }) {
               onTwoFactor={setTwoFactor}
             />
 
-            <Section id="remote">
-              {SETTINGS_OPTIONS.filter((option) => option.section === "remote").map((option) => (
-                <SettingField key={option.id} option={option} value={settings[option.id]} />
-              ))}
-            </Section>
+            <RemoteSection devices={devices} onDevices={setDevices} />
 
             <Section id="data">
               <WakatimeImport imported={account.imported} />

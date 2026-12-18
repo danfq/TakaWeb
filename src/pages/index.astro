@@ -1,7 +1,9 @@
 ---
 import MainLayout from "@/layouts/main.astro"
 import Dashboard from "@/components/dashboard/dashboard"
+import { listDevices } from "@/lib/server/auth/device"
 import { listSessions } from "@/lib/server/auth/session"
+import { db } from "@/lib/server/db"
 import { hasTotp } from "@/lib/server/auth/two-factor"
 import { importedCount } from "@/lib/server/imports"
 import { preferredLocale } from "@/lib/server/locale"
@@ -56,6 +58,7 @@ const { snapshot, status } = await initial(view)
 // everything the settings sheet shows, so it opens without loading
 const account = {
   sessions: listSessions(user.id, session.id),
+  devices: listDevices(db),
   imported: importedCount(),
   twoFactor: hasTotp(user.id),
 }
