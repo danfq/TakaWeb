@@ -110,7 +110,17 @@ docker compose exec takaweb takaweb token revoke laptop
 
 A revoked token stops working right away. When running from source, use `bun run takaweb token ...` instead.
 
-You can also do all of this from **Settings → Remote → Device tokens**, which uses the same rules as the CLI.
+You can also do all of this from **Settings → Remote → Device tokens**, which uses the same rules as the CLI. Creating a token there asks for your password.
+
+#### After a lost device or session
+
+A token keeps working after the session that created it ends, and after a password change. If a device goes missing or you think someone got into a session, revoke every token at once in one of these ways:
+
+- **Settings → Account → Password**: turn on **Revoke every device token** while changing your password. This also signs out every other session.
+- **Settings → Remote → Device tokens**: select **Revoke all**.
+- On the server: `docker compose exec takaweb takaweb token revoke --all`.
+
+Then create a new token for each editor you still use.
 
 ### Connecting an editor
 
