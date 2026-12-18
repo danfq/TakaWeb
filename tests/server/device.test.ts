@@ -5,6 +5,7 @@ import {
   createDeviceToken,
   findDevice,
   listDevices,
+  revokeAllDevices,
   revokeDevice,
   touchDevice,
 } from "@/lib/server/auth/device"
@@ -57,5 +58,15 @@ describe("device tokens", () => {
     expect(revokeDevice(db, " old ")).toBe(true)
     expect(findDevice(db, token)).toBeNull()
     expect(revokeDevice(db, "old")).toBe(false)
+  })
+
+  test("revokes every token at once", () => {
+    const tokens = [createDeviceToken(db, "spare"), createDeviceToken(db, "backup")]
+    const count = listDevices(db).length
+
+    expect(revokeAllDevices(db)).toBe(count)
+    expect(tokens.map((token) => findDevice(db, token))).toEqual([null, null])
+    expect(listDevices(db)).toEqual([])
+    expect(revokeAllDevices(db)).toBe(0)
   })
 })

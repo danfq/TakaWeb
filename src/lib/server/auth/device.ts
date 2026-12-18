@@ -113,6 +113,16 @@ export function revokeDevice(database: DatabaseSync, name: string): boolean {
 }
 
 /**
+ * revoke every device's token at once, for a lost device or session
+ *
+ * @param database takaweb database
+ *
+ * @returns {number} tokens revoked
+ */
+export const revokeAllDevices = (database: DatabaseSync): number =>
+  Number(database.prepare("DELETE FROM device_token").run().changes)
+
+/**
  * find the device a token belongs to
  *
  * @param database takaweb database
