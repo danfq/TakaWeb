@@ -88,7 +88,7 @@ const settingsChanges = z
     defaultRange: z.enum(CHOICES.defaultRange),
     hideNames: z.boolean(),
     tabTitle: z.boolean(),
-    allowRemote: z.boolean(),
+    acceptLogs: z.boolean(),
   })
   .partial()
 

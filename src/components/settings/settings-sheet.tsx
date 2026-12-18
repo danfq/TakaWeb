@@ -57,7 +57,7 @@ const SECTIONS = {
   display: { title: "Display", summary: "Time format and durations", icon: Clock },
   dashboard: { title: "Dashboard", summary: "Starting range, tab title and privacy", icon: LayoutDashboard },
   account: { title: "Account", summary: "Password, two-factor and sessions", icon: UserRound },
-  remote: { title: "Remote", summary: "TakaConnect and device tokens", icon: Antenna },
+  remote: { title: "Remote", summary: "Device logs and tokens", icon: Antenna },
   data: { title: "Data", summary: "WakaTime import and export", icon: Database },
 } satisfies Record<string, { title: string; summary: string; icon: LucideIcon }>
 
@@ -117,10 +117,10 @@ const SETTINGS_OPTIONS: {
     description: "Blur names and IP addresses, and keep them out of the URL.",
   },
   {
-    id: "allowRemote",
+    id: "acceptLogs",
     section: "remote",
-    title: "Enable TakaConnect",
-    description: "Allow ingestion to remote instance(s).",
+    title: "Accept device logs",
+    description: "When off, devices keep their logs queued until it is back on.",
   },
 ]
 
