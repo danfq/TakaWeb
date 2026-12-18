@@ -251,11 +251,13 @@ export default function DevicesDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={create.onSubmit} className="flex flex-col gap-2">
-          <Field data-invalid={!!create.fields.name}>
-            <FieldLabel htmlFor="device-name">New device</FieldLabel>
+        {/* a token outlives every session, so it takes the password like other credential changes */}
+        <form onSubmit={create.onSubmit} className="flex flex-col gap-3">
+          <input type="text" name="username" value="admin" autoComplete="username" readOnly hidden />
 
-            <div className="flex gap-2">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field data-invalid={!!create.fields.name}>
+              <FieldLabel htmlFor="device-name">New device</FieldLabel>
               <Input
                 id="device-name"
                 name="name"
@@ -264,14 +266,27 @@ export default function DevicesDialog({
                 aria-invalid={!!create.fields.name}
                 required
               />
-              <Button type="submit" variant="secondary" disabled={create.pending}>
-                {create.pending ? <Spinner /> : <Plus />}
-                Create
-              </Button>
-            </div>
+              <FieldError errors={create.fields.name} />
+            </Field>
 
-            <FieldError errors={create.fields.name} />
-          </Field>
+            <Field data-invalid={!!create.fields.password}>
+              <FieldLabel htmlFor="device-password">Password</FieldLabel>
+              <Input
+                id="device-password"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                aria-invalid={!!create.fields.password}
+                required
+              />
+              <FieldError errors={create.fields.password} />
+            </Field>
+          </div>
+
+          <Button type="submit" variant="secondary" className="self-end" disabled={create.pending}>
+            {create.pending ? <Spinner /> : <Plus />}
+            Create
+          </Button>
         </form>
 
         {created && <NewToken {...created} />}
