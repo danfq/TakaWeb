@@ -21,7 +21,7 @@ const { POST } = await import("@/pages/api/ingest")
 const { onRequest } = await import("@/middleware")
 const { createDeviceToken, listDevices, revokeDevice } = await import("@/lib/server/auth/device")
 const { db } = await import("@/lib/server/db")
-const { createAdmin, getAdmin } = await import("@/lib/server/auth/admin")
+const { createAdmin } = await import("@/lib/server/auth/admin")
 const { updateSettings } = await import("@/lib/server/settings")
 const { context } = await import("../helpers/context")
 
@@ -64,7 +64,21 @@ const post = async (
  */
 const batch = (logs: unknown[]): string => BSON.EJSON.stringify({ logs }, { relaxed: true })
 
+// every file starts without an account, the first test creates it
+let admin: number
+
 describe("ingest route", () => {
+  test("keeps the batch on the device until the admin account exists", async () => {
+    const response = await post(batch([LOG]))
+
+    expect(response.status).toBe(503)
+    expect(await response.json()).toEqual({ error: expect.stringMatching(/not set up/) })
+    expect(mongo.documents).toHaveLength(0)
+    expect(listDevices(db)[0]!.lastUsedAt).toBeNull()
+
+    admin = createAdmin("hash")!
+  })
+
   test("stores a batch sent with a device token, and notes the device was used", async () => {
     const response = await post(batch([LOG, { ...LOG, duration: "nope" }]))
 
@@ -108,11 +122,14 @@ describe("ingest route", () => {
   })
 
   test("keeps the batch on the device while the admin is not accepting logs", async () => {
-    const admin = createAdmin("hash") ?? getAdmin()!.id
     const stored = mongo.documents.length
 
     updateSettings(admin, { acceptLogs: false })
-    expect((await post(batch([LOG]))).status).toBe(503)
+
+    const response = await post(batch([LOG]))
+
+    expect(response.status).toBe(503)
+    expect(await response.json()).toEqual({ error: expect.stringMatching(/not accepting/) })
     expect(mongo.documents).toHaveLength(stored)
 
     updateSettings(admin, { acceptLogs: true })
