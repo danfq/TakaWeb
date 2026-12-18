@@ -31,6 +31,15 @@ const signedIn = (ms: number, locale: string, tz: string, hour12?: boolean): str
   )
 
 /**
+ * checks if a session is localhost
+ *
+ * if so, returns "Local"
+ *
+ * @param ip session's ip address
+ */
+const isLocalhost = (ip: string) => (ip.trim() === "::1" || ip.trim().includes("127.0.0.1") ? "Local" : ip)
+
+/**
  * one session, with a way to sign it out unless it is this one
  */
 function SessionRow({
@@ -60,7 +69,7 @@ function SessionRow({
           )}
         </p>
         <p className="text-muted-foreground text-xs">
-          <span data-sensitive>{session.ip || "Unknown address"}</span> · Signed in{" "}
+          <span data-sensitive>{session.ip ? isLocalhost(session.ip) : "Unknown address"}</span> · Signed in{" "}
           <time dateTime={new Date(session.createdAt).toISOString()}>
             {signedIn(session.createdAt, locale, tz, hour12)}
           </time>
@@ -140,7 +149,8 @@ export default function SessionsDialog({
         <DialogHeader>
           <DialogTitle>Sessions</DialogTitle>
           <DialogDescription>
-            Browsers signed in to TakaWeb. Sign out any you do not recognize.
+            <p>Sign out any you do not recognize.</p>
+            <p>Sessions marked "Local" are fully on-device.</p>
           </DialogDescription>
         </DialogHeader>
 
