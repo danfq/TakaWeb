@@ -1,12 +1,8 @@
 name: CI
 
+# pushes to main build nothing, only just release does: its tag starts the release workflow, which runs this first
 on:
-  push:
-    branches: [main]
-    # release commits only bump the version, the release workflow checks them
-    paths-ignore: [package.json]
   pull_request:
-  # the release workflow runs this first
   workflow_call:
 
 permissions:
@@ -14,14 +10,12 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  # a pull request only needs its latest push checked, every commit on main does
+  # a pull request only needs its latest push checked, a release has to finish
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
     name: Check, test and build
-    # release commits are checked by the release workflow their tag starts
-    if: "${{ !(github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'chore: release v')) }}"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -49,7 +43,6 @@ jobs:
 
   docker:
     name: Docker image
-    if: "${{ !(github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'chore: release v')) }}"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

@@ -6,7 +6,7 @@
 
 A self-hosted dashboard for your [TakaTime](https://github.com/Rtarun3606k/TakaTime) coding activity.
 
-[![Build](https://img.shields.io/github/actions/workflow/status/danfq/TakaWeb/ci.yml?branch=main&style=flat-square&label=build)](https://github.com/danfq/TakaWeb/actions/workflows/ci.yml)
+[![Build](https://img.shields.io/github/actions/workflow/status/danfq/TakaWeb/release.yml?style=flat-square&label=build)](https://github.com/danfq/TakaWeb/actions/workflows/release.yml)
 [![Release](https://img.shields.io/github/v/release/danfq/TakaWeb?style=flat-square&color=58a6ff)](https://github.com/danfq/TakaWeb/releases/latest)
 [![License](https://img.shields.io/github/license/danfq/TakaWeb?style=flat-square&color=2ea043)](LICENSE)
 [![Docker image](https://img.shields.io/badge/ghcr.io-danfq%2Ftakaweb-0d1117?style=flat-square&logo=docker&logoColor=white)](https://github.com/danfq/TakaWeb/pkgs/container/takaweb)
