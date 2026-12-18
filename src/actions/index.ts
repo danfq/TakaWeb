@@ -547,13 +547,19 @@ export const server = {
     /**
      * create a token for a device, like takaweb token create
      * the token is returned once and never stored
+     * it outlives every session, so a stolen one alone cannot mint it
      */
     create: defineAction({
       accept: "form",
-      input: z.object({ name: device }),
-      handler: (input, context) => {
-        const { session } = assertUser(context)
+      input: z.object({
+        name: device,
+        password: z.string().min(1, "Enter your password").max(PASSWORD_MAX),
+      }),
+      handler: async (input, context) => {
+        const { user, session } = assertUser(context)
         assertNotLimited(limits.heavy, session.id, true)
+
+        await assertPassword(context, user, session, input.password)
 
         let token: string
 
