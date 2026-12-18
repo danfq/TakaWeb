@@ -16,7 +16,8 @@ export const CHOICES = {
 export const SWITCHES = {
   hideNames: false,
   tabTitle: false,
-  allowRemote: false,
+  // devices with a token may send logs, off keeps them queued on each device
+  acceptLogs: true,
 } as const
 
 export type TimeFormat = (typeof CHOICES.timeFormat)[number]
