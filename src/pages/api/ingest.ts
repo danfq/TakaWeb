@@ -7,6 +7,7 @@ import { db } from "@/lib/server/db"
 import { INGEST_BATCH, ingest } from "@/lib/server/ingest"
 import { limits, tooManyRequests } from "@/lib/server/limiter"
 import { hasWriter, writableLogs } from "@/lib/server/mongo"
+import { acceptsLogs } from "@/lib/server/settings"
 
 /**
  * largest request accepted, a full batch of long paths stays well below it
@@ -48,6 +49,9 @@ export const POST: APIRoute = async (context) => {
 
   const wait = limits.ingest.take(device.id)
   if (wait) return tooManyRequests(wait)
+
+  // checked after the token, so only real devices learn it, a 503 keeps the batch queued until it opens
+  if (!acceptsLogs()) return failure(503, "This server is not accepting logs right now")
 
   if (!request.headers.get("content-type")?.startsWith("application/json")) {
     return failure(415, "Send the logs as JSON")

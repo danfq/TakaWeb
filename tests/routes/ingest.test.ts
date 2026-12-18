@@ -21,6 +21,8 @@ const { POST } = await import("@/pages/api/ingest")
 const { onRequest } = await import("@/middleware")
 const { createDeviceToken, listDevices, revokeDevice } = await import("@/lib/server/auth/device")
 const { db } = await import("@/lib/server/db")
+const { createAdmin, getAdmin } = await import("@/lib/server/auth/admin")
+const { updateSettings } = await import("@/lib/server/settings")
 const { context } = await import("../helpers/context")
 
 vi.spyOn(console, "warn").mockImplementation(() => {})
@@ -103,6 +105,18 @@ describe("ingest route", () => {
     mongo.down = true
     expect((await post(batch([LOG]))).status).toBe(503)
     mongo.down = false
+  })
+
+  test("keeps the batch on the device while the admin is not accepting logs", async () => {
+    const admin = createAdmin("hash") ?? getAdmin()!.id
+    const stored = mongo.documents.length
+
+    updateSettings(admin, { acceptLogs: false })
+    expect((await post(batch([LOG]))).status).toBe(503)
+    expect(mongo.documents).toHaveLength(stored)
+
+    updateSettings(admin, { acceptLogs: true })
+    expect((await post(batch([{ ...LOG, duration: 31 }]))).status).toBe(200)
   })
 
   test("is reached without a session, and never reads the session cookie", async () => {
