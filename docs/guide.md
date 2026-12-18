@@ -88,9 +88,10 @@ On the device, the editor's TakaTime plugin runs a small local gateway that stan
 ### Turning it on
 
 1. Set `MONGO_WRITER_PASSWORD` in `.env`. You can generate one with `openssl rand -hex 24`.
-2. Restart: `docker compose up -d`. The `mongo-init` service creates the writer, and TakaWeb starts taking logs.
+2. Restart: `docker compose up -d`. The `mongo-init` service creates the writer.
+3. Finish the setup in the browser, if you have not yet. TakaWeb takes no logs until the admin account exists.
 
-Clearing the password and restarting turns the bridge off again and removes the writer.
+Clearing the password and restarting turns the bridge off again and removes the writer. To pause it without a restart, turn off **Accept device logs** under **Settings → Remote**. Devices keep their logs queued and send them once it is back on.
 
 ### Device tokens
 
@@ -108,6 +109,8 @@ docker compose exec takaweb takaweb token revoke laptop
 ```
 
 A revoked token stops working right away. When running from source, use `bun run takaweb token ...` instead.
+
+You can also do all of this from **Settings → Remote → Device tokens**, which uses the same rules as the CLI.
 
 ### Connecting an editor
 
@@ -150,7 +153,7 @@ The body is relaxed [Extended JSON](https://www.mongodb.com/docs/manual/referenc
 | `413`  | Too large, send fewer logs at once.                                                                     |
 | `415`  | Not sent as `application/json`.                                                                         |
 | `429`  | Too many requests or failed tokens, wait for `Retry-After` seconds.                                     |
-| `503`  | The bridge is off, or MongoDB is unavailable.                                                           |
+| `503`  | The bridge is off or paused, setup is not finished, or MongoDB is unavailable.                          |
 
 Anything other than a `200` means the batch was not taken, so keep the logs and send them again later. Any that were stored anyway count as duplicates then.
 
