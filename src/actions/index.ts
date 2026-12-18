@@ -2,7 +2,13 @@ import { ActionError, defineAction, type ActionAPIContext } from "astro:actions"
 import { z } from "astro/zod"
 import { CODE_LENGTH, PASSWORD_MAX, PASSWORD_MIN, normalizeCode } from "@/lib/account"
 import { createAdmin, getAdmin, hasAdmin, setPasswordHash, verifySetupToken } from "@/lib/server/auth/admin"
-import { createDeviceToken, deviceName, listDevices, revokeDevice } from "@/lib/server/auth/device"
+import {
+  createDeviceToken,
+  deviceName,
+  listDevices,
+  revokeAllDevices,
+  revokeDevice,
+} from "@/lib/server/auth/device"
 import { hashPassword, verifyPassword } from "@/lib/server/auth/password"
 import {
   createSession,
@@ -315,6 +321,7 @@ export const server = {
 
     /**
      * change the admin password, which signs out every other session
+     * revoking every device token too recovers from a stolen session, since tokens outlive it
      * a forgotten password can only be reset from the command line
      */
     changePassword: defineAction({
@@ -324,6 +331,7 @@ export const server = {
           current: z.string().min(1, "Enter your current password").max(PASSWORD_MAX),
           password,
           confirm: z.string(),
+          revokeTokens: z.boolean(),
         })
         .refine((input) => input.password === input.confirm, {
           message: "Passwords do not match",
@@ -344,9 +352,10 @@ export const server = {
         setPasswordHash(user.id, await hashPassword(input.password))
 
         const revoked = revokeOtherSessions(user.id, session.id)
-        console.log("[takaweb] admin password changed")
+        const tokens = input.revokeTokens ? revokeAllDevices(db) : 0
+        console.log(`[takaweb] admin password changed${input.revokeTokens ? ", device tokens revoked" : ""}`)
 
-        return { revoked }
+        return { revoked, tokens }
       },
     }),
 
@@ -586,6 +595,21 @@ export const server = {
         assertNotLimited(limits.requests, session.id, true)
 
         if (revokeDevice(db, input.name)) console.log("[takaweb] device token revoked")
+
+        return listDevices(db)
+      },
+    }),
+
+    /**
+     * revoke every device's token, like takaweb token revoke --all
+     * only ever takes access away, so like signing out other sessions it needs no password
+     */
+    revokeAll: defineAction({
+      handler: (_, context) => {
+        const { session } = assertUser(context)
+        assertNotLimited(limits.heavy, session.id, true)
+
+        if (revokeAllDevices(db)) console.log("[takaweb] every device token revoked")
 
         return listDevices(db)
       },

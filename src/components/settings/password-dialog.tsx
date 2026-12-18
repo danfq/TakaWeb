@@ -12,14 +12,22 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
+import { Switch } from "@/components/ui/switch"
 import { useActionForm } from "@/components/auth/use-action-form"
 import { PASSWORD_MIN } from "@/lib/account"
 
 /**
- * change the admin password, which signs out every other session
+ * change the admin password, which signs out every other session and can revoke every device token
  */
 export default function PasswordDialog({
   open,
@@ -28,16 +36,20 @@ export default function PasswordDialog({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  // after other sessions were signed out
+  // after other sessions were signed out, and maybe device tokens revoked
   onChanged: () => void
 }) {
-  const [revoked, setRevoked] = useState<number | null>(null)
+  // what the change signed out, null until it is done
+  const [revoked, setRevoked] = useState<{ sessions: number; tokens: number | null } | null>(null)
 
   const { pending, error, fields, onSubmit, clear } = useActionForm(
     actions.auth.changePassword,
     (data, form) => {
+      // only mention tokens when asked to revoke them
+      const asked = new FormData(form).has("revokeTokens")
+
       form.reset()
-      setRevoked(data.revoked)
+      setRevoked({ sessions: data.revoked, tokens: asked ? data.tokens : null })
       onChanged()
     }
   )
@@ -69,9 +81,13 @@ export default function PasswordDialog({
               <CircleCheck className="size-5 shrink-0 text-emerald-500" />
               <p>
                 Password changed.{" "}
-                {revoked
-                  ? `${revoked} other session${revoked === 1 ? " was" : "s were"} signed out.`
+                {revoked.sessions
+                  ? `${revoked.sessions} other session${revoked.sessions === 1 ? " was" : "s were"} signed out.`
                   : "No other sessions were signed in."}
+                {revoked.tokens !== null &&
+                  (revoked.tokens
+                    ? ` ${revoked.tokens} device token${revoked.tokens === 1 ? " was" : "s were"} revoked.`
+                    : " No device tokens were left to revoke.")}
               </p>
             </div>
 
@@ -134,6 +150,18 @@ export default function PasswordDialog({
                   required
                 />
                 <FieldError errors={fields.confirm} />
+              </Field>
+
+              {/* tokens outlive sessions, so after a stolen session or lost device they need to go too */}
+              <Field orientation="horizontal">
+                <FieldContent>
+                  <FieldLabel htmlFor="password-tokens">Revoke every device token</FieldLabel>
+                  <FieldDescription>
+                    For a lost device or session. Each editor then needs a new token.
+                  </FieldDescription>
+                </FieldContent>
+
+                <Switch id="password-tokens" name="revokeTokens" />
               </Field>
             </FieldGroup>
 

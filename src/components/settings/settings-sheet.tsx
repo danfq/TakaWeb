@@ -249,11 +249,13 @@ function RemoteSection({
 function AccountSection({
   sessions,
   onSessions,
+  onDevices,
   twoFactor,
   onTwoFactor,
 }: {
   sessions: SessionInfo[]
   onSessions: (sessions: SessionInfo[]) => void
+  onDevices: (devices: Device[]) => void
   twoFactor: boolean
   onTwoFactor: (enabled: boolean) => void
 }) {
@@ -271,6 +273,18 @@ function AccountSection({
     } catch {}
   }
 
+  /**
+   * show the sessions and devices left after a password change, which can revoke every token
+   */
+  const refreshAll = async () => {
+    await refresh()
+
+    try {
+      const { data } = await actions.devices.list()
+      if (data) onDevices(data)
+    } catch {}
+  }
+
   return (
     <Section id="account">
       <Field orientation="horizontal">
@@ -284,7 +298,7 @@ function AccountSection({
           Change
         </Button>
 
-        <PasswordDialog open={changing} onOpenChange={setChanging} onChanged={refresh} />
+        <PasswordDialog open={changing} onOpenChange={setChanging} onChanged={refreshAll} />
       </Field>
 
       <Field orientation="horizontal">
@@ -452,6 +466,7 @@ export default function SettingsSheet({ account }: { account: Account }) {
             <AccountSection
               sessions={sessions}
               onSessions={setSessions}
+              onDevices={setDevices}
               twoFactor={twoFactor}
               onTwoFactor={setTwoFactor}
             />

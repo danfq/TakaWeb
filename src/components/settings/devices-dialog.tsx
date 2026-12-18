@@ -20,6 +20,16 @@ import { Spinner } from "@/components/ui/spinner"
 import type { Device } from "@/lib/server/auth/device"
 
 /**
+ * stands for every device, a symbol so no device name can match it
+ */
+const ALL = Symbol("all")
+
+/**
+ * a device name, or every device
+ */
+type Target = string | typeof ALL
+
+/**
  * when a device was created or last used, in the dashboard's locale and timezone
  *
  * @param ms epoch ms
@@ -190,10 +200,10 @@ export default function DevicesDialog({
   devices: Device[]
   onDevices: (devices: Device[]) => void
 }) {
-  // the device being revoked
-  const [busy, setBusy] = useState<string | null>(null)
-  // the device asked about, one at a time
-  const [confirming, setConfirming] = useState<string | null>(null)
+  // the device being revoked, or all of them
+  const [busy, setBusy] = useState<Target | null>(null)
+  // the device asked about, or all of them, one at a time
+  const [confirming, setConfirming] = useState<Target | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [created, setCreated] = useState<{ name: string; token: string } | null>(null)
 
@@ -206,22 +216,23 @@ export default function DevicesDialog({
   })
 
   /**
-   * revoke a device's token and show what is left
+   * revoke tokens and show what is left
    *
-   * @param name device name
+   * @param target device name, or ALL for every device
    */
-  const revoke = async (name: string) => {
-    setBusy(name)
+  const revoke = async (target: Target) => {
+    setBusy(target)
     setError(null)
 
     try {
-      const { data, error } = await actions.devices.revoke({ name })
+      const { data, error } =
+        target === ALL ? await actions.devices.revokeAll() : await actions.devices.revoke({ name: target })
 
       if (error) setError(error.message)
       else {
         onDevices(data)
         // a revoked token is no use to copy anymore
-        if (created?.name === name) setCreated(null)
+        if (target === ALL || created?.name === target) setCreated(null)
       }
     } catch {
       setError("Could not reach TakaWeb, check your connection and try again")
@@ -319,7 +330,26 @@ export default function DevicesDialog({
         )}
 
         <DialogFooter>
-          <DialogClose render={<Button />}>Done</DialogClose>
+          {/* the way back from a lost device or session, every editor then needs a new token */}
+          {devices.length > 1 &&
+            (confirming === ALL || busy === ALL ? (
+              <>
+                <Button variant="ghost" disabled={busy !== null} onClick={() => setConfirming(null)}>
+                  Cancel
+                </Button>
+                <Button variant="destructive" disabled={busy !== null} autoFocus onClick={() => revoke(ALL)}>
+                  {busy === ALL ? <Spinner /> : <Trash />}
+                  Revoke all {devices.length}
+                </Button>
+              </>
+            ) : (
+              <Button variant="secondary" disabled={busy !== null} onClick={() => setConfirming(ALL)}>
+                <Trash />
+                Revoke all
+              </Button>
+            ))}
+
+          {confirming !== ALL && busy !== ALL && <DialogClose render={<Button />}>Done</DialogClose>}
         </DialogFooter>
       </DialogContent>
     </Dialog>
