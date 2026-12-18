@@ -1,3 +1,4 @@
+import { getAdmin } from "@/lib/server/auth/admin"
 import { db } from "@/lib/server/db"
 import { parseSettings, pickSettings, type Settings } from "@/lib/settings"
 
@@ -66,6 +67,18 @@ export const updateSettings = (userId: number, changes: unknown): Settings =>
  * @returns {Settings} default settings
  */
 export const resetSettings = (userId: number): Settings => store(userId, parseSettings({}))
+
+/**
+ * whether devices may send logs, the admin's accept device logs switch
+ * open before setup, since there are no settings to read yet
+ *
+ * @returns {boolean} whether ingest is open
+ */
+export function acceptsLogs(): boolean {
+  const admin = getAdmin()
+
+  return admin ? getSettings(admin.id).acceptLogs : true
+}
 
 /**
  * listen for settings changes
