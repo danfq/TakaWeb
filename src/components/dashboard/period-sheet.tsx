@@ -1,23 +1,64 @@
-import { useState, type ReactNode } from "react"
-import { ChevronLeft, CircleAlert, TrendingDown, TrendingUp } from "lucide-react"
+import { useEffect, useState, type ReactNode } from "react"
+import {
+  ChevronDown,
+  ChevronLeft,
+  CircleAlert,
+  Layers,
+  ListFilter,
+  TrendingDown,
+  TrendingUp,
+  X,
+} from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { DayParts } from "@/components/dashboard/activity"
 import BarChart from "@/components/dashboard/bar-chart"
+import { FILTER_ICONS } from "@/components/dashboard/dashboard-header"
 import { useDuration, useLocale } from "@/components/dashboard/locale"
 import Ranking, { rankColor } from "@/components/dashboard/ranking"
 import { SessionDays, SessionRow } from "@/components/dashboard/sessions"
 import { useDetail } from "@/components/dashboard/use-detail"
 import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Spinner } from "@/components/ui/spinner"
 import { change, day, hour, label, sensitive, time } from "@/lib/stats/format"
 import { dayPeriod, isMonth } from "@/lib/stats/period"
-import type { Bucket, Detail, Item, PeriodRange, View } from "@/lib/stats/types"
+import type { Bucket, Detail, Filter, Item, PeriodRange, View } from "@/lib/stats/types"
 
 /**
  * rows a list shows before "show all"
  */
 const LIST_PREVIEW = 6
+
+/**
+ * dimensions the sheet can narrow down to, in menu order
+ */
+const FILTER_MENUS: { dimension: Filter["dimension"]; title: string }[] = [
+  { dimension: "project", title: "Project" },
+  { dimension: "language", title: "Language" },
+  { dimension: "editor", title: "Editor" },
+  { dimension: "os", title: "System" },
+]
+
+/**
+ * key a period by its span
+ *
+ * @param period period
+ *
+ * @returns {string} key
+ */
+const periodKey = (period: PeriodRange): string => `${period.from}:${period.to}`
 
 /**
  * a log this recent means the editor is still sending, matches the dashboard
@@ -112,12 +153,15 @@ function RankingBlock({
   dimension,
   view,
   project,
+  onFilter,
 }: {
   title: string
   items: Item[]
   dimension: Parameters<typeof Ranking>[0]["dimension"]
   view: View
   project?: string
+  // rows narrow the sheet down when set
+  onFilter?: (filter: Filter | null) => void
 }) {
   const [all, setAll] = useState(false)
   const shown = all ? items : items.slice(0, LIST_PREVIEW)
@@ -132,8 +176,91 @@ function RankingBlock({
           </button>
         )
       }>
-      <Ranking items={shown} dimension={dimension} filter={view.filter} project={project} />
+      <Ranking
+        items={shown}
+        dimension={dimension}
+        filter={view.filter}
+        project={project}
+        onFilter={onFilter}
+      />
     </Block>
+  )
+}
+
+/**
+ * narrow the sheet down to one project, language, editor or system
+ */
+function FilterMenu({
+  filter,
+  choices,
+  onFilter,
+}: {
+  filter: Filter | null
+  // what each dimension can narrow down to
+  choices: Detail["breakdown"] | null
+  onFilter: (filter: Filter | null) => void
+}) {
+  const duration = useDuration()
+  const Icon = filter ? FILTER_ICONS[filter.dimension] : ListFilter
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="secondary"
+            size="xs"
+            className="text-foreground min-w-0 shrink"
+            title="Filter this period"
+          />
+        }>
+        <Icon />
+        <span className="truncate" data-sensitive={filter ? sensitive(filter.dimension) : undefined}>
+          {filter ? label(filter.dimension, filter.value) : "Everything"}
+        </span>
+        <ChevronDown className="opacity-60" />
+      </DropdownMenuTrigger>
+
+      <DropdownMenuContent className="w-56">
+        <DropdownMenuItem onClick={() => onFilter(null)}>
+          <Layers />
+          Everything
+        </DropdownMenuItem>
+
+        <DropdownMenuSeparator />
+
+        {FILTER_MENUS.map(({ dimension, title }) => {
+          const items = choices?.[dimension] ?? []
+          const MenuIcon = FILTER_ICONS[dimension]
+
+          return (
+            <DropdownMenuSub key={dimension}>
+              <DropdownMenuSubTrigger disabled={items.length === 0}>
+                <MenuIcon />
+                {title}
+              </DropdownMenuSubTrigger>
+
+              <DropdownMenuSubContent className="max-h-80 w-60">
+                <DropdownMenuRadioGroup
+                  value={filter?.dimension === dimension ? filter.value : null}
+                  onValueChange={(value: string) => onFilter({ dimension, value })}>
+                  {items.map((item) => (
+                    <DropdownMenuRadioItem key={item.name} value={item.name}>
+                      <span className="min-w-0 truncate" data-sensitive={sensitive(dimension)}>
+                        {label(dimension, item.name)}
+                      </span>
+                      <span className="text-muted-foreground ml-auto shrink-0 text-xs font-normal tabular-nums">
+                        {duration(item.seconds)}
+                      </span>
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          )
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -162,11 +289,13 @@ function Insights({
   view,
   now,
   onPeriod,
+  onFilter,
 }: {
   detail: Detail
   view: View
   now: number
   onPeriod: (period: PeriodRange) => void
+  onFilter: (filter: Filter | null) => void
 }) {
   const duration = useDuration()
   const { locale, tz, hour12 } = useLocale()
@@ -199,7 +328,26 @@ function Insights({
   const bucket = hovered === null ? null : detail.buckets[hovered]
 
   if (detail.total === 0) {
-    return <p className="text-muted-foreground px-6 py-10 text-center text-sm">No activity in this period</p>
+    return (
+      <div className="text-muted-foreground flex flex-col items-center gap-3 px-6 py-10 text-center text-sm">
+        {view.filter ? (
+          <>
+            <span>
+              No activity for{" "}
+              <span className="text-foreground" data-sensitive={sensitive(view.filter.dimension)}>
+                {label(view.filter.dimension, view.filter.value)}
+              </span>{" "}
+              in this period
+            </span>
+            <Button variant="secondary" size="sm" onClick={() => onFilter(null)}>
+              Show everything
+            </Button>
+          </>
+        ) : (
+          "No activity in this period"
+        )}
+      </div>
+    )
   }
 
   return (
@@ -283,15 +431,33 @@ function Insights({
         </Block>
       )}
 
-      <RankingBlock title="Projects" items={detail.breakdown.project} dimension="project" view={view} />
+      <RankingBlock
+        title="Projects"
+        items={detail.breakdown.project}
+        dimension="project"
+        view={view}
+        onFilter={onFilter}
+      />
 
       {byProject && (
         <RankingBlock title="Branches" items={detail.breakdown.branch} dimension="branch" view={view} />
       )}
 
-      <RankingBlock title="Languages" items={detail.breakdown.language} dimension="language" view={view} />
+      <RankingBlock
+        title="Languages"
+        items={detail.breakdown.language}
+        dimension="language"
+        view={view}
+        onFilter={onFilter}
+      />
 
-      <RankingBlock title="Editors" items={detail.breakdown.editor} dimension="editor" view={view} />
+      <RankingBlock
+        title="Editors"
+        items={detail.breakdown.editor}
+        dimension="editor"
+        view={view}
+        onFilter={onFilter}
+      />
 
       <RankingBlock title="Files" items={detail.files} dimension="file" view={view} project={byProject} />
 
@@ -354,32 +520,49 @@ export default function PeriodSheet({
   const { locale } = useLocale()
   const period = periods.at(-1) ?? null
 
+  // the sheet's own filter, follows the dashboard's until changed here
+  const [own, setOwn] = useState<Filter | null | undefined>(undefined)
+  const filter = own === undefined ? view.filter : own
+  const sheetView: View = { tz: view.tz, filter }
+
+  // unfiltered breakdowns per period, so the filter can switch to anything the period has
+  const [choices, setChoices] = useState<Record<string, Detail["breakdown"]>>({})
+
+  // closing starts the next opening clean, however the sheet was closed
+  const [opened, setOpened] = useState(!!period)
+  if (opened !== !!period) {
+    setOpened(!!period)
+
+    if (!period) {
+      setOwn(undefined)
+      setChoices({})
+    }
+  }
+
   // refresh with each live snapshot while the requested period includes today,
   // past periods only change when imported logs do
   const { detail, current, failed, retry } = useDetail(
-    view,
+    sheetView,
     period,
     !!period && period.to >= today ? revision : imports
   )
+
+  useEffect(() => {
+    if (detail && !detail.view.filter) {
+      setChoices((lists) => ({ ...lists, [periodKey(detail)]: detail.breakdown }))
+    }
+  }, [detail])
 
   // label everything after what is on screen: the loaded detail, or the request
   // when nothing matching loaded, so old numbers never sit under a new title or filter
   const showsRequest = failed ? !current : !detail
   const shown: PeriodRange & { view: View } =
-    showsRequest || !detail ? { from: period?.from ?? "", to: period?.to ?? "", view } : detail
+    showsRequest || !detail ? { from: period?.from ?? "", to: period?.to ?? "", view: sheetView } : detail
   const pending = !current && !failed
   const live = !!period && shown.to >= today
 
-  const filter = shown.view.filter ? (
-    <span>
-      <span data-sensitive={sensitive(shown.view.filter.dimension)}>
-        {label(shown.view.filter.dimension, shown.view.filter.value)}
-      </span>{" "}
-      only
-    </span>
-  ) : (
-    "Everything"
-  )
+  // a filtered detail only lists what matches, so it can only stand in until an unfiltered one loads
+  const menuChoices = (period && choices[periodKey(period)]) ?? (current && detail ? detail.breakdown : null)
 
   return (
     <Sheet
@@ -407,8 +590,21 @@ export default function PeriodSheet({
                 {pending && detail && <Spinner className="text-muted-foreground size-3.5" />}
               </div>
 
-              <SheetDescription className="flex items-center gap-2">
-                {filter}
+              <SheetDescription render={<div />} className="flex min-w-0 items-center gap-2">
+                <div className="flex min-w-0 items-center gap-0.5">
+                  <FilterMenu filter={filter} choices={menuChoices} onFilter={setOwn} />
+                  {filter && (
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label="Clear filter"
+                      title="Clear filter"
+                      className="text-muted-foreground"
+                      onClick={() => setOwn(null)}>
+                      <X />
+                    </Button>
+                  )}
+                </div>
                 {live && (
                   <span className="inline-flex items-center gap-1.5">
                     ·
@@ -447,6 +643,7 @@ export default function PeriodSheet({
                     view={detail.view}
                     now={now}
                     onPeriod={(next) => onPeriods([...periods, next])}
+                    onFilter={setOwn}
                   />
                 </>
               ) : (
