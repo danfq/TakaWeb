@@ -1,5 +1,13 @@
 import { expect, test } from "vitest"
-import { SCHEME_THEMES, THEME_SCRIPT, THEME_STORAGE_KEY, THEMES, themePairs, themesFor } from "@/lib/themes"
+import {
+  SCHEME_THEMES,
+  THEME_SCRIPT,
+  THEME_STORAGE_KEY,
+  THEMES,
+  modeAfterPick,
+  themePairs,
+  themesFor,
+} from "@/lib/themes"
 
 /**
  * run the head script against a fake browser
@@ -124,4 +132,12 @@ test("unknown stored ids fall back", () => {
     themeLight: "light",
   })
   expect(run(stored, false).dataset).toMatchObject({ theme: "default", themeDark: "default" })
+})
+
+test("picking a theme keeps the mode, unless it forces the other scheme", () => {
+  expect(modeAfterPick("system", "light")).toBe("system")
+  expect(modeAfterPick("dark", "dark")).toBe("dark")
+  expect(modeAfterPick("light", "light")).toBe("light")
+  expect(modeAfterPick("dark", "light")).toBe("light")
+  expect(modeAfterPick("light", "dark")).toBe("dark")
 })
