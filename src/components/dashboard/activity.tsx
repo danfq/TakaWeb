@@ -233,7 +233,7 @@ function YearGraph({ snapshot, selected, onOpen }: Selection & { snapshot: Snaps
         />
       )}
 
-      <SectionBody>
+      <SectionBody className="flex flex-col">
         <Calendar
           start={calendar.start}
           days={calendar.days}
