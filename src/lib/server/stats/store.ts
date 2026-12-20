@@ -1,5 +1,5 @@
 import { ObjectId, type ChangeStream, type ChangeStreamDocument, type Document } from "mongodb"
-import { importedEntries, importedVersion, IMPORTED_MAX_DURATION } from "@/lib/server/imports"
+import { importedEntries, importedMaxDuration, importedVersion } from "@/lib/server/imports"
 import { hasMongo, logs } from "@/lib/server/mongo"
 import type { Status } from "@/lib/stats/types"
 
@@ -672,8 +672,51 @@ export const changes = (): { structure: number; imports: number; appended: reado
  *
  * @returns {number} ms
  */
-export const maxDuration = (): number =>
-  Math.max(state.data.maxDuration, importedEntries().length ? IMPORTED_MAX_DURATION : 0)
+export const maxDuration = (): number => Math.max(state.data.maxDuration, importedMaxDuration())
+
+/**
+ * whether takatime's own logs hold a log, times compared to the millisecond
+ * an export of this same database then adds nothing on import
+ *
+ * @param log log, times rounded to the millisecond
+ *
+ * @returns {boolean} whether it is already here
+ */
+export function hasLog(log: Entry): boolean {
+  // sorts the loaded logs, and drops removed ones
+  entries()
+
+  const list = state.data.entries
+  // stored starts can carry a fraction of a millisecond, so search from just before
+  let low = 0
+  let high = list.length
+
+  while (low < high) {
+    const middle = (low + high) >>> 1
+
+    if (list[middle].start < log.start - 1) low = middle + 1
+    else high = middle
+  }
+
+  for (let index = low; index < list.length && list[index].start <= log.start + 1; index++) {
+    const entry = list[index]
+
+    if (
+      Math.round(entry.start) === log.start &&
+      Math.round(entry.end) === log.end &&
+      entry.file === log.file &&
+      entry.project === log.project &&
+      entry.language === log.language &&
+      entry.branch === log.branch &&
+      entry.editor === log.editor &&
+      entry.os === log.os
+    ) {
+      return true
+    }
+  }
+
+  return false
+}
 
 /**
  * tell listeners imported logs changed, so dashboards pick them up
