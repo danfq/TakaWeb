@@ -498,6 +498,7 @@ function Insights({
             liveSince={now - LIVE_WINDOW}
             now={now}
             headingClassName="bg-popover"
+            onDay={(key) => onPeriod(dayPeriod(key))}
           />
         )}
       </Block>
