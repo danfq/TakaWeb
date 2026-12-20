@@ -115,6 +115,21 @@ const migrations: (string | ((database: DatabaseSync) => void))[] = [
     last_used_at INTEGER
   ) WITHOUT ROWID;
   `,
+  // takatime logs brought over from another takaweb, kept whole since they need no joining
+  // a log is everything it says, so importing the same export again adds nothing
+  `
+  CREATE TABLE transferred_log (
+    start INTEGER NOT NULL,
+    end INTEGER NOT NULL,
+    file TEXT NOT NULL,
+    project TEXT NOT NULL,
+    language TEXT NOT NULL,
+    branch TEXT NOT NULL,
+    editor TEXT NOT NULL,
+    os TEXT NOT NULL,
+    PRIMARY KEY (start, end, file, project, language, branch, editor, os)
+  ) WITHOUT ROWID;
+  `,
 ]
 
 /**

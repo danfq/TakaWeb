@@ -1,5 +1,6 @@
 import { db, transaction } from "@/lib/server/db"
 import type { Entry } from "@/lib/server/stats/store"
+import { validLog, type TransferLog } from "@/lib/transfer"
 import { IMPORT_TIMEOUT, UNKNOWN, inRange, type ImportHeartbeat } from "@/lib/wakatime"
 
 /**
@@ -13,12 +14,17 @@ const SOURCE = "wakatime"
 const FIELDS = ["project", "language", "branch", "editor", "os"] as const
 
 /**
+ * what a transferred log says, in column order, every one of them tells logs apart
+ */
+const LOG_FIELDS = ["start", "end", "file", ...FIELDS] as const
+
+/**
  * longest an imported log can be, heartbeats further apart are a break
  */
 export const IMPORTED_MAX_DURATION = IMPORT_TIMEOUT * 1000
 
 // loaded lazily and dropped on every change
-let cache: Entry[] | null = null
+let cache: { entries: Entry[]; maxDuration: number } | null = null
 // bumped on every change, lets the store know its merged view is stale
 let version = 0
 
@@ -31,15 +37,13 @@ function changed() {
 }
 
 /**
- * every imported log, ordered by start
+ * imported heartbeats joined into logs
  * heartbeats are joined like wakatime does: each one lasts until the next, unless the gap is a break,
  * so the logs only depend on which heartbeats are stored, never on the order exports came in
  *
- * @returns {readonly Entry[]} entries
+ * @returns {Entry[]} entries, ordered by start
  */
-export function importedEntries(): readonly Entry[] {
-  if (cache) return cache
-
+function joinedHeartbeats(): Entry[] {
   // at a shared instant only the last heartbeat owns what follows, so boundaries go first and real ones win
   const beats = db
     .prepare(
@@ -63,10 +67,48 @@ export function importedEntries(): readonly Entry[] {
     entries.push({ start: time, end, ...beat })
   }
 
-  cache = entries
+  return entries
+}
+
+/**
+ * every imported log, joined heartbeats and transferred logs, ordered by start
+ *
+ * @returns cached entries and the longest of them
+ */
+function load(): { entries: Entry[]; maxDuration: number } {
+  if (cache) return cache
+
+  const joined = joinedHeartbeats()
+  const logs = db
+    .prepare(`SELECT ${LOG_FIELDS.join(", ")} FROM transferred_log ORDER BY start`)
+    .all() as Entry[]
+
+  const entries = logs.length ? [...joined, ...logs].sort((a, b) => a.start - b.start) : joined
+
+  cache = {
+    entries,
+    maxDuration: logs.reduce(
+      (longest, log) => Math.max(longest, log.end - log.start),
+      joined.length ? IMPORTED_MAX_DURATION : 0
+    ),
+  }
 
   return cache
 }
+
+/**
+ * every imported log, ordered by start
+ *
+ * @returns {readonly Entry[]} entries
+ */
+export const importedEntries = (): readonly Entry[] => load().entries
+
+/**
+ * longest imported log in ms, 0 without any
+ *
+ * @returns {number} ms
+ */
+export const importedMaxDuration = (): number => load().maxDuration
 
 /**
  * changes whenever imported heartbeats do
@@ -103,21 +145,25 @@ const takes = (field: string): string =>
  * store a batch of imported heartbeats, a heartbeat is its time and file
  * one already stored only fills in what it lacked, e.g. editors a token looked up, and is never rewritten,
  * so importing any export again changes nothing
- * a boundary left by the migration becomes the real heartbeat once one arrives at its time and file
+ * a boundary becomes the real heartbeat once one arrives at its time and file, never the other way around
  *
- * @param heartbeats heartbeats
+ * @param heartbeats heartbeats, boundaries only come from another takaweb's export
  *
  * @returns {{ added: number; skipped: number }} counts, filled in heartbeats count as added
  */
-export function importHeartbeats(heartbeats: ImportHeartbeat[]): { added: number; skipped: number } {
-  // the update only runs, and only counts as a change, when something gets filled in or a boundary becomes real
+export function importHeartbeats(heartbeats: (ImportHeartbeat & { boundary?: boolean })[]): {
+  added: number
+  skipped: number
+} {
+  // the update only runs, and only counts as a change, when a real heartbeat fills something in
+  // or turns a boundary real
   const upsert = db.prepare(
-    `INSERT INTO imported_heartbeat (source, time, file, ${FIELDS.join(", ")})
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO imported_heartbeat (source, time, file, ${FIELDS.join(", ")}, boundary)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (source, time, file) DO UPDATE SET
        ${FIELDS.map((field) => `${field} = IIF(${takes(field)}, excluded.${field}, ${field})`).join(", ")},
        boundary = 0
-     WHERE boundary = 1 OR ${FIELDS.map((field) => `(${takes(field)})`).join(" OR ")}`
+     WHERE excluded.boundary = 0 AND (boundary = 1 OR ${FIELDS.map((field) => `(${takes(field)})`).join(" OR ")})`
   )
 
   const added = transaction(db, () => {
@@ -127,7 +173,13 @@ export function importHeartbeats(heartbeats: ImportHeartbeat[]): { added: number
       // the browser filters these too, its clock can disagree with the server's
       if (!inRange(beat.time)) continue
 
-      const { changes } = upsert.run(SOURCE, beat.time, beat.file, ...FIELDS.map((field) => beat[field]))
+      const { changes } = upsert.run(
+        SOURCE,
+        beat.time,
+        beat.file,
+        ...FIELDS.map((field) => beat[field]),
+        beat.boundary ? 1 : 0
+      )
 
       added += Number(changes)
     }
@@ -147,6 +199,65 @@ export function importHeartbeats(heartbeats: ImportHeartbeat[]): { added: number
  */
 export function removeImported(): number {
   const { changes } = db.prepare("DELETE FROM imported_heartbeat").run()
+
+  if (changes) changed()
+
+  return Number(changes)
+}
+
+/**
+ * how many logs came from other takaweb instances
+ *
+ * @returns {number} count
+ */
+export function transferredCount(): number {
+  const { count } = db.prepare("SELECT COUNT(*) AS count FROM transferred_log").get() as { count: number }
+
+  return count
+}
+
+/**
+ * store a batch of logs exported by another takaweb, ones already stored are skipped
+ *
+ * @param logs logs
+ * @param known whether takatime's own logs already hold one, e.g. an export of this same database
+ *
+ * @returns {{ added: number; skipped: number }} counts
+ */
+export function transferLogs(
+  logs: TransferLog[],
+  known: (log: TransferLog) => boolean = () => false
+): { added: number; skipped: number } {
+  const insert = db.prepare(
+    `INSERT OR IGNORE INTO transferred_log (${LOG_FIELDS.join(", ")})
+     VALUES (${LOG_FIELDS.map(() => "?").join(", ")})`
+  )
+
+  const added = transaction(db, () => {
+    let added = 0
+
+    for (const log of logs) {
+      // the browser filters these too, its clock can disagree with the server's
+      if (!validLog(log) || known(log)) continue
+
+      added += Number(insert.run(...LOG_FIELDS.map((field) => log[field])).changes)
+    }
+
+    return added
+  })
+
+  if (added) changed()
+
+  return { added, skipped: logs.length - added }
+}
+
+/**
+ * delete every log another takaweb's export brought in
+ *
+ * @returns {number} logs removed
+ */
+export function removeTransferred(): number {
+  const { changes } = db.prepare("DELETE FROM transferred_log").run()
 
   if (changes) changed()
 

@@ -13,7 +13,15 @@ describe("schema", () => {
       .all()
       .map((row) => row.name)
 
-    expect(tables).toEqual(["device_token", "imported_heartbeat", "secret", "session", "setting", "user"])
+    expect(tables).toEqual([
+      "device_token",
+      "imported_heartbeat",
+      "secret",
+      "session",
+      "setting",
+      "transferred_log",
+      "user",
+    ])
     expect(database.prepare("PRAGMA user_version").get()).toEqual({ user_version: SCHEMA_VERSION })
   })
 
