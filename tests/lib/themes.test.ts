@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { SCHEME_THEMES, THEME_SCRIPT, THEME_STORAGE_KEY } from "@/lib/themes"
+import { SCHEME_THEMES, THEME_SCRIPT, THEME_STORAGE_KEY, THEMES, themePairs, themesFor } from "@/lib/themes"
 
 /**
  * run the head script against a fake browser
@@ -43,11 +43,12 @@ test("system mode falls back to takatime's light and default themes", () => {
 })
 
 test("system mode uses the chosen theme for each scheme", () => {
-  const stored = { [SCHEME_THEMES.light.key]: "solarized", [SCHEME_THEMES.dark.key]: "nord" }
+  const stored = { [SCHEME_THEMES.light.key]: "catppuccin-latte", [SCHEME_THEMES.dark.key]: "nord" }
 
   expect(run(stored, true)).toMatchObject({
-    dataset: { theme: "solarized", themeLight: "solarized", themeDark: "nord" },
-    scheme: "dark",
+    dataset: { theme: "catppuccin-latte", themeLight: "catppuccin-latte", themeDark: "nord" },
+    scheme: "light",
+    dark: false,
   })
   expect(run(stored, false).dataset.theme).toBe("nord")
 })
@@ -55,7 +56,7 @@ test("system mode uses the chosen theme for each scheme", () => {
 test("a forced scheme ignores the os", () => {
   const stored = {
     [THEME_STORAGE_KEY]: "dark",
-    [SCHEME_THEMES.light.key]: "solarized",
+    [SCHEME_THEMES.light.key]: "alucard",
     [SCHEME_THEMES.dark.key]: "dracula",
   }
 
@@ -64,7 +65,7 @@ test("a forced scheme ignores the os", () => {
     dark: true,
   })
   expect(run({ ...stored, [THEME_STORAGE_KEY]: "light" }, false).dataset).toMatchObject({
-    theme: "solarized",
+    theme: "alucard",
     themePreference: "light",
   })
 })
@@ -83,11 +84,31 @@ test("a legacy fixed theme becomes its scheme's theme", () => {
 test("the light mode keeps its chosen theme", () => {
   const stored: Record<string, string> = {
     [THEME_STORAGE_KEY]: "light",
-    [SCHEME_THEMES.light.key]: "solarized",
+    [SCHEME_THEMES.light.key]: "rosepine-dawn",
   }
 
-  expect(run(stored, false).dataset).toMatchObject({ theme: "solarized", themePreference: "light" })
-  expect(stored[SCHEME_THEMES.light.key]).toBe("solarized")
+  expect(run(stored, false).dataset).toMatchObject({ theme: "rosepine-dawn", themePreference: "light" })
+  expect(stored[SCHEME_THEMES.light.key]).toBe("rosepine-dawn")
+})
+
+test("a theme picked for the other scheme moves to its match", () => {
+  const stored: Record<string, string> = {
+    [SCHEME_THEMES.light.key]: "solarized",
+    [SCHEME_THEMES.dark.key]: "gruvbox-light",
+  }
+
+  expect(run(stored, true)).toMatchObject({ dataset: { theme: "light", themeDark: "gruvbox" }, dark: false })
+  expect(stored).toMatchObject({ [SCHEME_THEMES.light.key]: "light", [SCHEME_THEMES.dark.key]: "gruvbox" })
+})
+
+test("every dark theme has exactly one light match", () => {
+  const dark = themesFor("dark").map((theme) => theme.id)
+  const light = themesFor("light")
+
+  expect(light).toHaveLength(dark.length)
+  expect(light.map((theme) => theme.pair).sort()).toEqual([...dark].sort())
+  expect(new Set(THEMES.map((theme) => theme.id)).size).toBe(THEMES.length)
+  expect(themePairs()).toMatchObject({ dracula: "alucard", alucard: "dracula", solarized: "light" })
 })
 
 test("unknown stored ids fall back", () => {
