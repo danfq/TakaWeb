@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite"
 import { describe, expect, test } from "vitest"
 import { createAdmin } from "@/lib/server/auth/admin"
 import { createSession } from "@/lib/server/auth/session"
+import { EXPORT_VERSION } from "@/lib/export"
 import { createExport } from "@/lib/server/export"
 import { importHeartbeats } from "@/lib/server/imports"
 import { updateSettings } from "@/lib/server/settings"
@@ -54,7 +55,7 @@ describe("export", () => {
     const data = JSON.parse((await read(body)).toString("utf8"))
 
     expect(filename).toMatch(/^takaweb-export-\d{4}-\d{2}-\d{2}\.json$/)
-    expect(data.takaweb).toMatchObject({ version: 1 })
+    expect(data.takaweb).toMatchObject({ version: EXPORT_VERSION })
     expect(data.settings.hideNames).toBe(true)
     // no takatime database is configured in tests
     expect(data.logs).toBeNull()

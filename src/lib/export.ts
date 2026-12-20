@@ -32,5 +32,6 @@ export const isExportFormat = (value: unknown): value is ExportFormat =>
 
 /**
  * version of the export layout, bumped whenever it changes shape
+ * 2 added importedLogs, the logs other takaweb exports brought in
  */
-export const EXPORT_VERSION = 1
+export const EXPORT_VERSION = 2
