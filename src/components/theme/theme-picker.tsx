@@ -18,6 +18,7 @@ import {
   SYSTEM_THEME,
   THEME_STORAGE_KEY,
   THEMES,
+  themesFor,
   type Palette as ThemePalette,
   type Scheme,
   type ThemeMode,
@@ -132,7 +133,7 @@ function SchemeOption({ scheme, value }: { scheme: Scheme; value: string }) {
           <DropdownMenuRadioGroup value={value} onValueChange={(id: string) => chooseFor(scheme, id)}>
             <DropdownMenuGroup>
               <DropdownMenuLabel>{name} theme</DropdownMenuLabel>
-              {THEMES.map((theme) => (
+              {themesFor(scheme).map((theme) => (
                 <DropdownMenuRadioItem key={theme.id} value={theme.id}>
                   <Swatch palette={theme.palette} />
                   {theme.name}
