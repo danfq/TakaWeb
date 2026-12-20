@@ -43,27 +43,42 @@ export default function Summary({ summary, live }: { summary: SummaryData; live:
   const { locale } = useLocale()
   const duration = useDuration()
   const target = summary.average
-  const progress = target ? Math.min(1, summary.today / target) : 0
+  const ratio = target ? summary.today / target : 0
+  const percent = Math.round(ratio * 100)
 
   return (
     <div className="grid shrink-0 grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
       <Stat icon={Timer} title="Today" value={duration(summary.today)}>
-        <div className="flex items-center gap-2">
+        {target ? (
           <div
-            className="bg-muted h-1 flex-1 overflow-hidden rounded-full"
-            title="Progress towards your daily average">
+            className="flex items-center gap-2"
+            title={`${duration(summary.today)} of your ${duration(target)} daily average`}>
+            {/* the text says it all on small cards, the bar joins in once there is room */}
             <div
-              className={cn(
-                "bg-primary h-full rounded-full transition-[width] duration-500 ease-out",
-                live && "animate-pulse"
-              )}
-              style={{ width: `${progress * 100}%` }}
-            />
+              role="progressbar"
+              aria-label="Progress towards your daily average"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.min(100, percent)}
+              className="bg-muted hidden h-1 min-w-8 flex-1 overflow-hidden rounded-full sm:block">
+              <div
+                className={cn(
+                  "bg-primary h-full rounded-full transition-[width] duration-500 ease-out",
+                  live && "animate-pulse"
+                )}
+                style={{ width: `${Math.min(1, ratio) * 100}%` }}
+              />
+            </div>
+            <span className="shrink-0">
+              <span className={cn("tabular-nums", ratio >= 1 ? "text-primary" : "text-foreground")}>
+                {percent}%
+              </span>{" "}
+              of daily avg
+            </span>
           </div>
-          <span className="shrink-0 tabular-nums">
-            {target ? `${Math.round((summary.today / target) * 100)}%` : "-"}
-          </span>
-        </div>
+        ) : (
+          "No daily average yet"
+        )}
       </Stat>
 
       <Stat icon={Flame} title="Streak" value={`${summary.streak} ${summary.streak === 1 ? "day" : "days"}`}>
