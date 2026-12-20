@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/sheet"
 import DataExport from "@/components/settings/data-export"
 import DevicesDialog from "@/components/settings/devices-dialog"
+import TakawebImport from "@/components/settings/takaweb-import"
 import PasswordDialog from "@/components/settings/password-dialog"
 import SessionsDialog from "@/components/settings/sessions-dialog"
 import { useSettings, useSettingsError, useSettingsStore } from "@/components/settings/settings-store"
@@ -58,7 +59,7 @@ const SECTIONS = {
   dashboard: { title: "Dashboard", summary: "Starting range, tab title and privacy", icon: LayoutDashboard },
   account: { title: "Account", summary: "Password, two-factor and sessions", icon: UserRound },
   remote: { title: "Remote", summary: "Device logs and tokens", icon: Antenna },
-  data: { title: "Data", summary: "WakaTime import and export", icon: Database },
+  data: { title: "Data", summary: "Imports and export", icon: Database },
 } satisfies Record<string, { title: string; summary: string; icon: LucideIcon }>
 
 type SectionId = keyof typeof SECTIONS
@@ -475,6 +476,7 @@ export default function SettingsSheet({ account }: { account: Account }) {
 
             <Section id="data">
               <WakatimeImport imported={account.imported} />
+              <TakawebImport imported={account.transferred} />
               <DataExport />
             </Section>
           </Accordion>
