@@ -1,7 +1,9 @@
 import { useEffect, useState, type ReactNode } from "react"
 import {
+  ArrowLeft,
   ChevronDown,
   ChevronLeft,
+  ChevronRight,
   CircleAlert,
   Layers,
   ListFilter,
@@ -33,7 +35,7 @@ import {
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Spinner } from "@/components/ui/spinner"
 import { change, day, hour, label, sensitive, time } from "@/lib/stats/format"
-import { dayPeriod, isMonth } from "@/lib/stats/period"
+import { dayPeriod, isMonth, shiftPeriod } from "@/lib/stats/period"
 import type { Bucket, Detail, Filter, Item, PeriodRange, View } from "@/lib/stats/types"
 
 /**
@@ -92,6 +94,16 @@ function title(period: PeriodRange, locale: string): string {
 
   return `${day(period.from, locale)} to ${day(period.to, locale)}`
 }
+
+/**
+ * name what a period spans, for its step buttons
+ *
+ * @param period period
+ *
+ * @returns {string} day, month or period
+ */
+const unitName = (period: PeriodRange): string =>
+  period.from === period.to ? "day" : isMonth(period) ? "month" : "period"
 
 /**
  * name the period a detail compares against
@@ -583,11 +595,33 @@ export default function PeriodSheet({
                     title="Back"
                     className="-ml-2"
                     onClick={() => onPeriods(periods.slice(0, -1))}>
-                    <ChevronLeft />
+                    <ArrowLeft />
                   </Button>
                 )}
                 <SheetTitle className="truncate text-lg">{title(shown, locale)}</SheetTitle>
-                {pending && detail && <Spinner className="text-muted-foreground size-3.5" />}
+                {pending && detail && <Spinner className="text-muted-foreground size-3.5 shrink-0" />}
+
+                {/* step through periods without closing, never into the future */}
+                <div className="ml-auto flex shrink-0 items-center">
+                  {([-1, 1] as const).map((step) => {
+                    const next = shiftPeriod(period, step)
+                    const name = `${step < 0 ? "Previous" : "Next"} ${unitName(period)}`
+                    const Icon = step < 0 ? ChevronLeft : ChevronRight
+
+                    return (
+                      <Button
+                        key={step}
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={name}
+                        title={name}
+                        disabled={next.from > today}
+                        onClick={() => onPeriods([...periods.slice(0, -1), next])}>
+                        <Icon />
+                      </Button>
+                    )
+                  })}
+                </div>
               </div>
 
               <SheetDescription render={<div />} className="flex min-w-0 items-center gap-2">
