@@ -21,6 +21,8 @@ export type Account = {
   devices: Device[]
   // heartbeats imported from wakatime
   imported: number
+  // logs imported from other takaweb instances
+  transferred: number
   // whether signing in takes a code from an authenticator app
   twoFactor: boolean
 }
