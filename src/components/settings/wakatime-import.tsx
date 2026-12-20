@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState } from "react"
 import { actions } from "astro:actions"
-import { CircleCheck, FileJson, Trash2, Upload } from "lucide-react"
+import { CircleCheck, FileJson, Upload } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -11,17 +11,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Field, FieldContent, FieldDescription, FieldLabel, FieldTitle } from "@/components/ui/field"
+import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Spinner } from "@/components/ui/spinner"
+import ImportRow, { count, External, type ImportDialogProps } from "@/components/settings/import-row"
 import type { ImportMessage, ImportRequest } from "@/components/settings/import.worker"
 import type { Agents } from "@/lib/wakatime"
-
-/**
- * how long the remove button waits for its confirming click
- */
-const CONFIRM_WINDOW = 4000
 
 type Names = "skip" | "token"
 
@@ -31,41 +27,9 @@ type Phase =
   | { state: "done"; message: string }
 
 /**
- * format a count for the current locale
- *
- * @param value count
- *
- * @returns {string} e.g. 12,345
- */
-const count = (value: number): string => value.toLocaleString()
-
-/**
- * link to a wakatime page, opened in a new tab
- */
-function External({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      className="hover:text-foreground underline underline-offset-3">
-      {children}
-    </a>
-  )
-}
-
-/**
  * explains the import, then runs it once confirmed
  */
-function ImportDialog({
-  open,
-  onOpenChange,
-  onImported,
-}: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  onImported: () => void
-}) {
+function ImportDialog({ open, onOpenChange, onImported }: ImportDialogProps) {
   const input = useRef<HTMLInputElement>(null)
   const worker = useRef<Worker | null>(null)
   const [file, setFile] = useState<File | null>(null)
@@ -328,91 +292,16 @@ function ImportDialog({
 /**
  * wakatime import entry in settings, with a way to remove what was imported
  */
-export default function WakatimeImport({ imported: initial }: { imported: number }) {
-  const [open, setOpen] = useState(false)
-  const [imported, setImported] = useState(initial)
-  const [notice, setNotice] = useState<string | null>(null)
-  const [confirming, setConfirming] = useState(false)
-  const [removing, setRemoving] = useState(false)
-
-  /**
-   * refresh how many heartbeats came from wakatime
-   */
-  const refresh = async () => {
-    try {
-      const { data } = await actions.wakatime.status()
-      if (data) setImported(data.imported)
-    } catch {
-      // keeps the last known count, the next refresh tries again
-    }
-  }
-
-  // the confirming click has to come soon after the first
-  useEffect(() => {
-    if (!confirming) return
-
-    const timer = setTimeout(() => setConfirming(false), CONFIRM_WINDOW)
-    return () => clearTimeout(timer)
-  }, [confirming])
-
-  /**
-   * delete imported heartbeats, asking for a second click first
-   */
-  const remove = async () => {
-    if (!confirming) return setConfirming(true)
-
-    setConfirming(false)
-    setRemoving(true)
-
-    try {
-      const { data, error } = await actions.wakatime.remove()
-      setNotice(error ? error.message : `Removed ${count(data.removed)} heartbeats`)
-    } catch {
-      setNotice("Could not reach TakaWeb, the heartbeats may not have been removed")
-    } finally {
-      setRemoving(false)
-      // the outcome may be unknown, so read back what is actually left
-      refresh()
-    }
-  }
-
+export default function WakatimeImport({ imported }: { imported: number }) {
   return (
-    <Field orientation="horizontal">
-      <FieldContent className="min-w-0">
-        <FieldTitle>WakaTime</FieldTitle>
-        <FieldDescription role="status">
-          {notice ?? (imported ? `${count(imported)} heartbeats imported.` : "Bring in past coding time.")}
-        </FieldDescription>
-      </FieldContent>
-
-      <div className="flex shrink-0 items-center gap-1.5">
-        {/* an icon until it asks for the confirming click, so the row stays on one line */}
-        {!!imported && (
-          <Button
-            variant="ghost"
-            size={confirming ? "sm" : "icon-sm"}
-            className="text-destructive hover:text-destructive"
-            aria-label={confirming ? "Confirm removing imported heartbeats" : "Remove imported heartbeats"}
-            title={confirming ? undefined : "Remove imported heartbeats"}
-            disabled={removing}
-            onClick={remove}>
-            {removing ? <Spinner /> : !confirming && <Trash2 />}
-            {confirming && "Confirm"}
-          </Button>
-        )}
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => {
-            setNotice(null)
-            setOpen(true)
-          }}>
-          <Upload />
-          Import
-        </Button>
-      </div>
-
-      <ImportDialog open={open} onOpenChange={setOpen} onImported={refresh} />
-    </Field>
+    <ImportRow
+      title="WakaTime"
+      noun="heartbeats"
+      initial={imported}
+      idle="Bring in past coding time."
+      status={async () => (await actions.wakatime.status()).data?.imported ?? null}
+      remove={() => actions.wakatime.remove()}
+      dialog={ImportDialog}
+    />
   )
 }

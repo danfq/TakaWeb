@@ -74,18 +74,18 @@ const IMPORT_BATCH_BYTES = 512 * 1024
 const encoder = new TextEncoder()
 
 /**
- * split heartbeats into requests bounded by both count and size, long file paths fill a request sooner
+ * split heartbeats or logs into requests bounded by both count and size, long file paths fill a request sooner
  *
- * @param heartbeats heartbeats
+ * @param items heartbeats or logs
  *
- * @returns {ImportHeartbeat[][]} batches, in order
+ * @returns {T[][]} batches, in order
  */
-export function importBatches(heartbeats: ImportHeartbeat[]): ImportHeartbeat[][] {
-  const batches: ImportHeartbeat[][] = []
-  let batch: ImportHeartbeat[] = []
+export function importBatches<T>(items: T[]): T[][] {
+  const batches: T[][] = []
+  let batch: T[] = []
   let bytes = 0
 
-  for (const beat of heartbeats) {
+  for (const beat of items) {
     // plus a comma between entries
     const size = encoder.encode(JSON.stringify(beat)).length + 1
 

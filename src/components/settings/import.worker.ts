@@ -1,4 +1,5 @@
 /// <reference lib="webworker" />
+import { ImportFailure, sendBatch } from "@/components/settings/import-send"
 import { JsonScanner } from "@/lib/json-stream"
 import { ExportReader, UNKNOWN, importBatches, type Agents, type ImportHeartbeat } from "@/lib/wakatime"
 
@@ -20,35 +21,11 @@ export type ImportMessage =
 const ENDPOINT = "/api/import/wakatime"
 
 /**
- * longest wait between attempts when the server is busy or unreachable
- */
-const MAX_BACKOFF = 30_000
-
-/**
- * how often a batch is retried before the import gives up
- */
-const MAX_ATTEMPTS = 8
-
-/**
- * a failure worth telling the user about as is
- */
-class ImportFailure extends Error {}
-
-/**
  * tell the page how it is going
  *
  * @param message progress
  */
 const post = (message: ImportMessage) => self.postMessage(message)
-
-/**
- * wait a while
- *
- * @param ms delay
- *
- * @returns {Promise<void>} resolves after the delay
- */
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
 /**
  * stream the export through the json scanner, never holding the whole file as text
@@ -88,50 +65,6 @@ async function read(file: File, agents: Agents): Promise<ImportHeartbeat[]> {
   return reader.finish()
 }
 
-/**
- * send one batch, waiting out rate limits and brief outages
- *
- * @param batch heartbeats
- *
- * @returns {Promise<{ added: number; skipped: number }>} counts
- */
-async function send(batch: ImportHeartbeat[]): Promise<{ added: number; skipped: number }> {
-  for (let attempt = 1; ; attempt++) {
-    let response: Response | null = null
-
-    try {
-      response = await fetch(ENDPOINT, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ heartbeats: batch }),
-      })
-    } catch {
-      // unreachable, retried below
-    }
-
-    if (response?.ok) return response.json()
-
-    if (response?.status === 401) throw new ImportFailure("Your session ended, sign in again")
-
-    // anything but a busy or unreachable server will not get better by retrying
-    const retryable = !response || response.status === 429 || response.status >= 500
-
-    if (!retryable || attempt === MAX_ATTEMPTS) {
-      const body = await response?.json().catch(() => null)
-
-      throw new ImportFailure(
-        (body as { error?: string } | null)?.error ??
-          (response ? `TakaWeb answered with an error (${response.status})` : "Could not reach TakaWeb")
-      )
-    }
-
-    const after = Number(response?.headers.get("Retry-After"))
-    const backoff = Math.min(MAX_BACKOFF, 500 * 2 ** attempt)
-
-    await sleep(Number.isFinite(after) && after > 0 ? after * 1000 : backoff)
-  }
-}
-
 self.onmessage = async ({ data }: MessageEvent<ImportRequest>) => {
   let added = 0
 
@@ -157,7 +90,7 @@ self.onmessage = async ({ data }: MessageEvent<ImportRequest>) => {
     for (const batch of importBatches(heartbeats)) {
       post({ type: "sending", sent, total })
 
-      const result = await send(batch)
+      const result = await sendBatch<{ added: number; skipped: number }>(ENDPOINT, { heartbeats: batch })
 
       added += result.added
       skipped += result.skipped
