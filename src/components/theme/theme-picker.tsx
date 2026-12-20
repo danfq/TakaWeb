@@ -18,6 +18,7 @@ import {
   SYSTEM_THEME,
   THEME_STORAGE_KEY,
   THEMES,
+  modeAfterPick,
   themesFor,
   type Palette as ThemePalette,
   type Scheme,
@@ -71,13 +72,13 @@ function store(...entries: [string, string][]) {
 const choose = (mode: ThemeMode) => store([THEME_STORAGE_KEY, mode])
 
 /**
- * set the theme a scheme uses, and switch to system mode
+ * set the theme a scheme uses, keeping the mode unless it hides the pick
  *
  * @param scheme color scheme
  * @param id theme id
  */
 const chooseFor = (scheme: Scheme, id: string) =>
-  store([SCHEME_THEMES[scheme].key, id], [THEME_STORAGE_KEY, SYSTEM_THEME])
+  store([SCHEME_THEMES[scheme].key, id], [THEME_STORAGE_KEY, modeAfterPick(getPreference(), scheme)])
 
 /**
  * find a theme's palette by id

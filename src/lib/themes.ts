@@ -475,6 +475,17 @@ export const SCHEME_THEMES = {
 export type Scheme = keyof typeof SCHEME_THEMES
 
 /**
+ * the mode after picking a scheme's theme: unchanged, unless it forces the other scheme and would hide the pick
+ *
+ * @param preference current mode
+ * @param scheme scheme the theme was picked for
+ *
+ * @returns {ThemeMode} mode to keep
+ */
+export const modeAfterPick = (preference: string, scheme: Scheme): ThemeMode =>
+  preference === SYSTEM_THEME || preference === scheme ? preference : scheme
+
+/**
  * the themes made for a scheme, in menu order
  *
  * @param scheme color scheme
