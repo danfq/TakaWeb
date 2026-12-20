@@ -34,7 +34,7 @@ import {
 } from "@/lib/server/auth/two-factor"
 import { clientIp, userAgent } from "@/lib/server/client"
 import { db } from "@/lib/server/db"
-import { importedCount, removeImported } from "@/lib/server/imports"
+import { importedCount, removeImported, removeTransferred, transferredCount } from "@/lib/server/imports"
 import { limits, type Limiter } from "@/lib/server/limiter"
 import { sealFilter } from "@/lib/server/seal"
 import { resetSettings, updateSettings } from "@/lib/server/settings"
@@ -705,6 +705,35 @@ export const server = {
         assertNotLimited(limits.heavy, session.id, true)
 
         const removed = removeImported()
+        if (removed) importsChanged()
+
+        return { removed }
+      },
+    }),
+  },
+
+  takaweb: {
+    /**
+     * how many logs came from other takaweb instances
+     */
+    status: defineAction({
+      handler: (_, context) => {
+        const { session } = assertUser(context)
+        assertNotLimited(limits.requests, session.id, true)
+
+        return { imported: transferredCount() }
+      },
+    }),
+
+    /**
+     * delete every log another takaweb's export brought in, heartbeats stay with their own source
+     */
+    remove: defineAction({
+      handler: (_, context) => {
+        const { session } = assertUser(context)
+        assertNotLimited(limits.heavy, session.id, true)
+
+        const removed = removeTransferred()
         if (removed) importsChanged()
 
         return { removed }

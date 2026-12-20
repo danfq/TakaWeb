@@ -1,10 +1,11 @@
 import { describe, expect, test } from "vitest"
 import { createAdmin } from "@/lib/server/auth/admin"
 import { createSession, validateSession } from "@/lib/server/auth/session"
-import { importedCount } from "@/lib/server/imports"
+import { importedCount, transferredCount } from "@/lib/server/imports"
 import { MAX_STREAMS_PER_OWNER, openStreams } from "@/lib/server/streams"
 import { GET as exportRoute } from "@/pages/api/export"
 import { GET as health } from "@/pages/api/health"
+import { POST as transferRoute } from "@/pages/api/import/takaweb"
 import { POST as importRoute } from "@/pages/api/import/wakatime"
 import { GET as stream } from "@/pages/api/stream"
 import { context } from "../helpers/context"
@@ -63,6 +64,30 @@ describe("api routes", () => {
     expect((await post("x".repeat(1024 * 1024 + 1))).status).toBe(413)
   })
 
+  test("takaweb import stores logs and heartbeats, and refuses unknown sources", async () => {
+    const post = (body: unknown) =>
+      call(transferRoute, "/api/import/takaweb", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      })
+
+    const log = { ...BEAT, start: BEAT.time, end: BEAT.time + 60_000 }
+    delete (log as Partial<typeof BEAT>).time
+
+    expect(await (await post({ logs: [log, log] })).json()).toEqual({ logs: 1, heartbeats: 0, skipped: 1 })
+    expect(transferredCount()).toBe(1)
+
+    const boundary = { ...BEAT, time: BEAT.time + 5000, source: "wakatime", boundary: true }
+    expect(await (await post({ heartbeats: [boundary] })).json()).toEqual({
+      logs: 0,
+      heartbeats: 1,
+      skipped: 0,
+    })
+
+    expect((await post({ heartbeats: [{ ...boundary, source: "toggl" }] })).status).toBe(400)
+  })
+
   test("export checks its format", async () => {
     expect((await call(exportRoute, "/api/export?format=rar")).status).toBe(400)
 
@@ -70,7 +95,7 @@ describe("api routes", () => {
     expect(response.headers.get("Content-Disposition")).toMatch(
       /attachment; filename="takaweb-export-.*\.json"/
     )
-    expect(JSON.parse(await response.text()).imported.wakatime).toHaveLength(2)
+    expect(JSON.parse(await response.text()).imported.wakatime).toHaveLength(3)
   })
 
   test("stream sends settings first, then the data status", async () => {
