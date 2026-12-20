@@ -14,7 +14,10 @@ import { ago, label, sensitive } from "@/lib/stats/format"
 import type { Filter, Latest, Range, Status } from "@/lib/stats/types"
 import { RANGE_OPTIONS } from "@/lib/stats/view"
 
-const FILTER_ICONS: Record<Filter["dimension"], LucideIcon> = {
+/**
+ * icon for each filter dimension
+ */
+export const FILTER_ICONS: Record<Filter["dimension"], LucideIcon> = {
   project: FolderGit2,
   language: Code2,
   editor: SquarePen,
