@@ -1,5 +1,5 @@
 import { cn } from "cn"
-import { GitBranch } from "lucide-react"
+import { ChevronRight, GitBranch } from "lucide-react"
 import { Section, SectionBody } from "@/components/dashboard/section"
 import { useDuration, useLocale } from "@/components/dashboard/locale"
 import { day, dayKey, label, time } from "@/lib/stats/format"
@@ -90,6 +90,8 @@ type SessionsProps = {
   // sessions ending after this are still going
   liveSince: number
   now: number
+  // day headings open their day when set
+  onDay?: (key: string) => void
   className?: string
 }
 
@@ -102,6 +104,7 @@ export function SessionDays({
   liveSince,
   now,
   headingClassName = "bg-card",
+  onDay,
 }: {
   sessions: Session[]
   colors: Map<string, string>
@@ -110,47 +113,77 @@ export function SessionDays({
   now: number
   // sticky headings need the background they scroll over
   headingClassName?: string
+  // headings open their day when set
+  onDay?: (key: string) => void
 }) {
   const duration = useDuration()
   const { locale, tz } = useLocale()
   const days = new Map<string, Session[]>()
 
   for (const session of sessions) {
-    const name = dayName(session.start, now, locale, tz)
-    days.set(name, [...(days.get(name) ?? []), session])
+    const key = dayKey(session.start, tz)
+    days.set(key, [...(days.get(key) ?? []), session])
   }
 
-  return [...days].map(([name, list]) => (
-    <div key={name}>
-      <h3
-        className={cn(
-          "text-muted-foreground sticky top-0 z-10 py-1.5 text-xs font-medium",
-          headingClassName
-        )}>
+  return [...days].map(([key, list]) => {
+    const name = dayName(list[0].start, now, locale, tz)
+    const heading = (
+      <>
         {name}
         <span className="ml-2 font-normal tabular-nums">
           {duration(list.reduce((sum, session) => sum + session.seconds, 0))}
         </span>
-      </h3>
+      </>
+    )
 
-      <ul className="@container mb-2">
-        {list.map((session) => (
-          <SessionRow
-            key={`${session.project}-${session.start}`}
-            session={session}
-            color={colors.get(session.project)}
-            live={session.end >= liveSince}
-          />
-        ))}
-      </ul>
-    </div>
-  ))
+    return (
+      <div key={key}>
+        <h3
+          className={cn(
+            "text-muted-foreground sticky top-0 z-10 py-1.5 text-xs font-medium",
+            headingClassName
+          )}>
+          {onDay ? (
+            <button
+              type="button"
+              title="Open this day"
+              className="hover:text-foreground inline-flex items-center gap-1 transition-colors"
+              onClick={() => onDay(key)}>
+              {heading}
+              <ChevronRight className="size-3" />
+            </button>
+          ) : (
+            heading
+          )}
+        </h3>
+
+        <ul className="@container mb-2">
+          {list.map((session) => (
+            <SessionRow
+              key={`${session.project}-${session.start}`}
+              session={session}
+              color={colors.get(session.project)}
+              live={session.end >= liveSince}
+            />
+          ))}
+        </ul>
+      </div>
+    )
+  })
 }
 
 /**
  * recent stretches of work, newest first, grouped by day
  */
-export default function Sessions({ sessions, count, colors, liveSince, now, className }: SessionsProps) {
+export default function Sessions({
+  sessions,
+  count,
+  colors,
+  liveSince,
+  now,
+  onDay,
+  className,
+}: SessionsProps) {
   return (
     <Section
       title="Sessions"
@@ -165,7 +198,7 @@ export default function Sessions({ sessions, count, colors, liveSince, now, clas
           <p className="text-muted-foreground py-6 text-center text-sm">No sessions in this range</p>
         )}
 
-        <SessionDays sessions={sessions} colors={colors} liveSince={liveSince} now={now} />
+        <SessionDays sessions={sessions} colors={colors} liveSince={liveSince} now={now} onDay={onDay} />
       </SectionBody>
     </Section>
   )

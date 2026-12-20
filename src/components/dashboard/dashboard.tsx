@@ -15,6 +15,7 @@ import { SettingsProvider, useSettings, useSettingsStore } from "@/components/se
 import type { Account } from "@/lib/account"
 import { hour12, type Settings } from "@/lib/settings"
 import { dayKey, duration } from "@/lib/stats/format"
+import { dayPeriod } from "@/lib/stats/period"
 import type { Filter, PeriodRange, Range, Snapshot, Status } from "@/lib/stats/types"
 import { rememberRange } from "@/lib/stats/view"
 
@@ -227,6 +228,7 @@ function Board({
           colors={colors}
           liveSince={now - LIVE_WINDOW}
           now={now}
+          onDay={(key) => onOpen(dayPeriod(key))}
           className={place("sessions", "")}
         />
 
