@@ -24,10 +24,11 @@ const README = `TakaWeb export
 ==============
 
 takaweb-export.json
-  Your data as JSON: TakaTime logs, heartbeats imported from other trackers and your settings.
+  Your data as JSON: TakaTime logs, time imported from WakaTime and other TakaWeb instances, and your settings.
+  To move your data to another TakaWeb, import this file or this whole archive in Settings > Data > TakaWeb.
 
 takaweb.db
-  A copy of TakaWeb's own SQLite database: the admin account, settings and imported heartbeats.
+  A copy of TakaWeb's own SQLite database: the admin account, settings and imported time.
   Sessions are left out, everyone signs in again after a restore.
 
 To restore the database, stop TakaWeb, replace takaweb.db in its data directory with this copy and start it again.
@@ -87,6 +88,30 @@ function* importedLines(): Generator<string> {
 }
 
 /**
+ * every log another takaweb's export brought in
+ *
+ * @returns {Generator<string>} json text
+ */
+function* transferredLines(): Generator<string> {
+  const rows = db
+    .prepare(
+      `SELECT start, end, file, project, language, branch, editor, os
+       FROM transferred_log ORDER BY start, end, file`
+    )
+    .iterate()
+
+  yield "["
+  let first = true
+
+  for (const row of rows) {
+    yield `${first ? "\n" : ",\n"}${JSON.stringify(row)}`
+    first = false
+  }
+
+  yield first ? "]" : "\n]"
+}
+
+/**
  * the whole json export, piece by piece
  *
  * @param userId account to export settings of
@@ -99,6 +124,8 @@ async function* exportJson(userId: number, now: Date): AsyncGenerator<string> {
   yield `"settings": ${JSON.stringify(getSettings(userId))},\n`
   yield `"logs": `
   yield* logLines()
+  yield `,\n"importedLogs": `
+  yield* transferredLines()
   yield `,\n"imported": `
   yield* importedLines()
   yield "\n}\n"
