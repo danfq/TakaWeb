@@ -283,7 +283,7 @@ Settings are stored with your account, so they follow you to every browser and d
 
 **Hide private details** is meant for screen sharing. It blurs project names, branches, files and the addresses in the session list. Filters stay out of the address bar too: instead of `?project=TakaWeb`, the URL carries an encrypted `?filter=…` that only your server can read. Links with a plain filter are rewritten before the page shows, and switching the setting off brings the readable form back.
 
-The theme is the one exception: it stays with each browser, so every device can follow its own light or dark mode.
+The theme is the one exception: it stays with each browser, so every device can follow its own light or dark mode. Light and dark mode each have their own theme, picked from the palette menu: every one of TakaTime's dark themes has a light match, such as Dracula and Alucard, or Catppuccin and Catppuccin Latte.
 
 ## Importing from WakaTime
 
