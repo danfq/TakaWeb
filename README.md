@@ -27,6 +27,7 @@ TakaTime's editor plugins log your coding time to a MongoDB database you own. Ta
 - **Bridge**: log from editors on any machine over HTTPS, with a revocable token per device, without exposing MongoDB.
 - **Settings that follow you**: preferences are saved to your account and sync across devices.
 - **Import from WakaTime**: bring your older coding history along.
+- **Move between instances**: import another TakaWeb's export, e.g. to go from a local setup to a server.
 - **Backups**: download everything as JSON, ZIP or TAR.GZ.
 
 ## Getting started
@@ -68,7 +69,7 @@ To log from other machines, turn on [the bridge](docs/guide.md#the-bridge) and g
 
 ## Everyday use
 
-**Settings** open from the gear icon, or with <kbd>Cmd</kbd>+<kbd>,</kbd> (<kbd>Ctrl</kbd>+<kbd>,</kbd> on Windows and Linux). From there you can change how times are shown, hide private details for screen sharing, change your password, turn on two-factor authentication, see and sign out your sessions, import from WakaTime and download a backup.
+**Settings** open from the gear icon, or with <kbd>Cmd</kbd>+<kbd>,</kbd> (<kbd>Ctrl</kbd>+<kbd>,</kbd> on Windows and Linux). From there you can change how times are shown, hide private details for screen sharing, change your password, turn on two-factor authentication, see and sign out your sessions, import from WakaTime or another TakaWeb, and download a backup.
 
 **Forgot your password?** For safety it can only be reset on the server itself:
 
@@ -94,7 +95,7 @@ docker compose up -d
 ## Good to know
 
 - TakaWeb is in **English only** for now. Other languages are planned. Dates and numbers already follow your browser's language.
-- **WakaTime** is the only import source for now. Other sources are planned.
+- **WakaTime** and other **TakaWeb** instances are the only import sources for now. Other sources are planned.
 - There is one account, called `admin`.
 
 ## Learn more

@@ -10,6 +10,7 @@ Everything beyond the basics in the [README](../README.md): how TakaWeb fits tog
 - [Your account](#your-account)
 - [Settings](#settings)
 - [Importing from WakaTime](#importing-from-wakatime)
+- [Moving between TakaWeb instances](#moving-between-takaweb-instances)
 - [Backups](#backups)
 - [Security](#security)
 - [Operations](#operations)
@@ -295,13 +296,23 @@ The theme is the one exception: it stays with each browser, so every device can 
 
 Imported time is kept in TakaWeb's own database. Imports never write to your TakaTime database, so imported time only shows on TakaWeb. Importing the same export again changes nothing, overlapping exports can be imported in any order, and time both WakaTime and TakaTime tracked only counts once. You can remove everything you imported from the same place.
 
-WakaTime is the only source for now. Other sources are planned, and the database already keeps track of where imported time came from.
+## Moving between TakaWeb instances
+
+To move your history from one TakaWeb to another, for example from one on your laptop to one on a server, export it from one and import it into the other:
+
+1. On the TakaWeb you are moving from, download an export from **Settings → Data → Export**. Any format works.
+2. On the one you are moving to, open **Settings → Data → TakaWeb → Import** and choose that file. Archives are unpacked in your browser, and the file is read and sent in the background, so large exports keep the page responsive.
+3. Optionally, switch on **Restore settings too** to bring your display and dashboard settings along. Whether devices may send logs through the bridge always stays as it is on the receiving instance.
+
+Like WakaTime imports, the TakaTime logs in the export are kept in TakaWeb's own database, never in your TakaTime database, so they only show on TakaWeb. Logs the receiving TakaWeb already has in its TakaTime database are skipped, so importing an export of the same database adds nothing. Importing the same export again adds nothing either. Time the other TakaWeb imported from WakaTime comes along too, and shows under WakaTime.
+
+**Settings → Data → TakaWeb** can remove every log an import brought in. Imported WakaTime time stays until you remove it under WakaTime.
 
 ## Backups
 
 **Settings → Data → Export** downloads a backup in one of three formats:
 
-- **JSON**: one file with your TakaTime logs, imported heartbeats and settings.
+- **JSON**: one file with your TakaTime logs, imported time and settings. Another TakaWeb can [import it](#moving-between-takaweb-instances).
 - **ZIP** or **TAR.GZ**: the same JSON, plus a copy of TakaWeb's SQLite database and a short README.
 
 The database copy is consistent even while TakaWeb is running, and leaves sessions out. It does include your password hash and two-factor secret, so keep backups as private as the server itself.
@@ -321,7 +332,7 @@ Everyone signs in again afterwards. TakaTime logs live in MongoDB, so back them 
 - **Sessions** are random tokens in an `HttpOnly`, `SameSite=Lax` cookie, marked `Secure` when served over HTTPS. Only a hash of each token is stored.
 - **Device tokens** for the bridge are random, stored only as a hash, and can only add logs: they cannot sign in, read anything or change what is stored. The plugin's local gateway only sends them over HTTPS, never follows redirects, and refuses every MongoDB command except adding logs.
 - **MongoDB users** are kept to what each part needs: TakaWeb reads through a user that can only read, and the bridge writes through one that can only find and insert logs. Neither can change or delete anything. TakaWeb's container never gets the root password, even on hosts that hand every service the whole `.env`.
-- **Cross-site requests** are refused: forms must come from TakaWeb's own pages, and the import endpoint only takes JSON.
+- **Cross-site requests** are refused: forms must come from TakaWeb's own pages, and the import endpoints only take JSON.
 - **Content Security Policy**: every page allows only the scripts and styles TakaWeb itself ships, by hash, and may not be framed.
 - **Headers**: every response also carries `X-Frame-Options`, `X-Content-Type-Options`, a same-origin `Referrer-Policy`, cross-origin isolation headers and a `Permissions-Policy`, plus `Strict-Transport-Security` when served over HTTPS.
 
