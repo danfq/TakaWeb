@@ -54,6 +54,7 @@ TakaWeb keeps your logs in memory and caches totals per day for each view, so ne
 | `MONGO_BIND`              | `127.0.0.1`             | Interface MongoDB is published on. Use `0.0.0.0` to reach it from other machines.                                        |
 | `MONGO_PORT`              | `27017`                 | Port MongoDB listens and is published on.                                                                                |
 | `MONGO_PUBLIC_HOST`       | `127.0.0.1`             | Host other machines reach MongoDB at. See [Reaching MongoDB from other machines](#reaching-mongodb-from-other-machines). |
+| `MONGO_CACHE_GB`          | `0.25`                  | RAM MongoDB caches data in, in GB (at least `0.25`). Its own default takes half the host's RAM minus 1GB.                |
 | `TAKAWEB_URL`             | `http://localhost:4321` | The address TakaWeb is served from. An `https://` address turns on secure cookies and HSTS.                              |
 | `TAKAWEB_TRUSTED_PROXIES` | `0`                     | How many reverse proxies sit in front of TakaWeb. See [Running behind a reverse proxy](#running-behind-a-reverse-proxy). |
 | `TAKAWEB_BIND`            | `127.0.0.1`             | Interface TakaWeb is published on.                                                                                       |
