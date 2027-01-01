@@ -13,12 +13,25 @@ import { db } from "@/lib/server/db"
 
 describe("device tokens", () => {
   test("hands out a token once and keeps only its hash", () => {
-    const token = createDeviceToken(db, "  laptop  ", 1000)
+    const token = createDeviceToken(db, "  laptop  ", "ingest", 1000)
 
     expect(token.startsWith(TOKEN_PREFIX)).toBe(true)
     expect(findDevice(db, token)).toEqual({ id: expect.stringMatching(/^[0-9a-f]{64}$/), name: "laptop" })
     expect(JSON.stringify(db.prepare("SELECT * FROM device_token").all())).not.toContain(token)
-    expect(listDevices(db)).toEqual([{ name: "laptop", createdAt: 1000, lastUsedAt: null }])
+    expect(listDevices(db)).toEqual([{ name: "laptop", scope: "ingest", createdAt: 1000, lastUsedAt: null }])
+  })
+
+  test("keeps each token to its own scope", () => {
+    const reader = createDeviceToken(db, "menu bar", "read")
+    const sender = createDeviceToken(db, "editor")
+
+    expect(findDevice(db, reader)).toBeNull()
+    expect(findDevice(db, reader, "read")).toEqual({ id: expect.any(String), name: "menu bar" })
+    expect(findDevice(db, sender, "read")).toBeNull()
+    expect(listDevices(db).find((device) => device.name === "menu bar")?.scope).toBe("read")
+
+    revokeDevice(db, "menu bar")
+    revokeDevice(db, "editor")
   })
 
   test("refuses taken, empty, long or odd names", () => {

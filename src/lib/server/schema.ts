@@ -130,6 +130,10 @@ const migrations: (string | ((database: DatabaseSync) => void))[] = [
     PRIMARY KEY (start, end, file, project, language, branch, editor, os)
   ) WITHOUT ROWID;
   `,
+  // what a token may do, ingest sends logs and read follows the live stats, existing tokens keep ingesting
+  `
+  ALTER TABLE device_token ADD COLUMN scope TEXT NOT NULL DEFAULT 'ingest';
+  `,
 ]
 
 /**
