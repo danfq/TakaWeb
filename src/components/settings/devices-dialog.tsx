@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { actions } from "astro:actions"
-import { Check, Copy, Key, Plus, Trash } from "lucide-react"
+import { Check, Copy, Eye, Key, Plus, Trash } from "lucide-react"
 import { useLocale } from "@/components/dashboard/locale"
 import { useActionForm } from "@/components/auth/use-action-form"
 import { useNamesHidden } from "@/components/settings/settings-store"
@@ -14,10 +14,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Field, FieldError, FieldLabel } from "@/components/ui/field"
+import { Field, FieldContent, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
-import type { Device } from "@/lib/server/auth/device"
+import { Switch } from "@/components/ui/switch"
+import type { Device, Scope } from "@/lib/server/auth/device"
 
 /**
  * stands for every device, a symbol so no device name can match it
@@ -47,7 +48,7 @@ const formatted = (ms: number, locale: string, tz: string, hour12?: boolean): st
 /**
  * a token that was just created, shown only until the dialog closes
  */
-function NewToken({ name, token }: { name: string; token: string }) {
+function NewToken({ name, token, scope }: { name: string; token: string; scope: Scope }) {
   const hidden = useNamesHidden()
   const [copied, setCopied] = useState(false)
 
@@ -88,11 +89,17 @@ function NewToken({ name, token }: { name: string; token: string }) {
         </Button>
       </div>
 
-      <p className="text-muted-foreground text-xs">
-        Set it as <code className="text-foreground">TAKAWEB_TOKEN</code> in{" "}
-        <code className="text-foreground">~/.takatime.json</code> on that device, along with{" "}
-        <code className="text-foreground">TAKAWEB_URL</code>.
-      </p>
+      {scope === "read" ? (
+        <p className="text-muted-foreground text-xs">
+          Paste it into the app along with your TakaWeb address. It can follow your stats and nothing else.
+        </p>
+      ) : (
+        <p className="text-muted-foreground text-xs">
+          Set it as <code className="text-foreground">TAKAWEB_TOKEN</code> in{" "}
+          <code className="text-foreground">~/.takatime.json</code> on that device, along with{" "}
+          <code className="text-foreground">TAKAWEB_URL</code>.
+        </p>
+      )}
 
       {hidden && (
         <p className="text-muted-foreground text-xs">
@@ -127,7 +134,7 @@ function DeviceRow({
   return (
     <li className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
       <div className="bg-muted mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full">
-        <Key className="size-4" />
+        {device.scope === "read" ? <Eye className="size-4" /> : <Key className="size-4" />}
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -135,6 +142,7 @@ function DeviceRow({
           {device.name}
         </p>
         <p className="text-muted-foreground text-xs">
+          {device.scope === "read" && "Read only · "}
           Created{" "}
           <time dateTime={new Date(device.createdAt).toISOString()}>
             {formatted(device.createdAt, locale, tz, hour12)}
@@ -205,12 +213,13 @@ export default function DevicesDialog({
   // the device asked about, or all of them, one at a time
   const [confirming, setConfirming] = useState<Target | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [created, setCreated] = useState<{ name: string; token: string } | null>(null)
+  const [created, setCreated] = useState<{ name: string; token: string; scope: Scope } | null>(null)
 
   const create = useActionForm(actions.devices.create, (data, form) => {
-    const name = String(new FormData(form).get("name") ?? "").trim()
+    const fields = new FormData(form)
+    const name = String(fields.get("name") ?? "").trim()
 
-    setCreated({ name, token: data.token })
+    setCreated({ name, token: data.token, scope: fields.has("read") ? "read" : "ingest" })
     onDevices(data.devices)
     form.reset()
   })
@@ -258,7 +267,8 @@ export default function DevicesDialog({
         <DialogHeader>
           <DialogTitle>Device tokens</DialogTitle>
           <DialogDescription>
-            Editors send logs through the bridge with these. Revoke any you no longer use.
+            Editors send logs through the bridge with these, and apps follow your stats with read only ones.
+            Revoke any you no longer use.
           </DialogDescription>
         </DialogHeader>
 
@@ -293,6 +303,16 @@ export default function DevicesDialog({
               <FieldError errors={create.fields.password} />
             </Field>
           </div>
+
+          {/* read tokens open the live stream and nothing else */}
+          <Field orientation="horizontal">
+            <FieldContent>
+              <FieldLabel htmlFor="device-read">Read only</FieldLabel>
+              <FieldDescription>For apps that show your stats. It cannot send logs.</FieldDescription>
+            </FieldContent>
+
+            <Switch id="device-read" name="read" />
+          </Field>
 
           <Button type="submit" variant="secondary" className="self-end" disabled={create.pending}>
             {create.pending ? <Spinner /> : <Plus />}
