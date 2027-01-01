@@ -1,13 +1,17 @@
 import type { APIContext, MiddlewareNext } from "astro"
 import { defineMiddleware } from "astro:middleware"
-import { bootstrap, hasAdmin } from "@/lib/server/auth/admin"
+import { ADMIN_USERNAME, bootstrap, getAdmin, hasAdmin } from "@/lib/server/auth/admin"
+import { findDevice, touchDevice } from "@/lib/server/auth/device"
 import {
   SESSION_COOKIE,
   deleteSessionCookie,
   setSessionCookie,
   validateSession,
 } from "@/lib/server/auth/session"
+import { clientIp } from "@/lib/server/client"
+import { db } from "@/lib/server/db"
 import { secure } from "@/lib/server/headers"
+import { limits, tooManyRequests } from "@/lib/server/limiter"
 import { isClosing, track } from "@/lib/server/shutdown"
 
 // no-op once the boot integration ran, kept as a fallback
@@ -60,6 +64,11 @@ async function route(context: APIContext, next: MiddlewareNext): Promise<Respons
 
   const { pathname } = context.url
 
+  // apps following the live stats sign in with a read token instead of a cookie
+  if (!context.locals.user && pathname === "/api/stream" && context.request.headers.has("authorization")) {
+    return reader(context, next)
+  }
+
   // actions guard themselves, healthchecks have no session
   if (pathname.startsWith("/_actions/") || pathname === "/api/health") return next()
 
@@ -79,4 +88,37 @@ async function route(context: APIContext, next: MiddlewareNext): Promise<Respons
   if (pathname === "/login") return user ? context.redirect("/") : next()
 
   return user ? next() : context.redirect("/login")
+}
+
+/**
+ * the stream for a read token, which can follow the stats and nothing else
+ *
+ * @param context request context
+ * @param next renders the route
+ *
+ * @returns {Promise<Response>} response
+ */
+const reader = async (context: APIContext, next: MiddlewareNext): Promise<Response> => {
+  const ip = clientIp(context)
+
+  // shares the bridge's budget for unknown tokens
+  const blocked = limits.ingestFailures.wait(ip)
+  if (blocked) return tooManyRequests(blocked)
+
+  const token = /^Bearer (\S+)$/i.exec(context.request.headers.get("authorization") ?? "")?.[1]
+  const device = token ? findDevice(db, token, "read") : null
+  const admin = device ? getAdmin() : null
+
+  if (!device || !admin) {
+    limits.ingestFailures.hit(ip)
+    return new Response(null, { status: 401, headers: { "WWW-Authenticate": "Bearer" } })
+  }
+
+  touchDevice(db, device.id)
+
+  // the token stands in for a session, so stream limits count per device
+  context.locals.user = { id: admin.id, username: ADMIN_USERNAME }
+  context.locals.session = { id: `device:${device.id}`, userId: admin.id, expiresAt: Number.MAX_SAFE_INTEGER }
+
+  return next()
 }

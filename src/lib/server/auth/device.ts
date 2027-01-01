@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto"
 import type { DatabaseSync } from "node:sqlite"
 
 /**
- * device tokens let editors send logs through the bridge, and nothing else
+ * device tokens let editors send logs through the bridge, or apps follow the live stats, and nothing else
  * every function takes the database, so the maintenance cli can use them without the server
  */
 
@@ -22,9 +22,16 @@ export const DEVICE_NAME_MAX = 64
 const TOUCH_INTERVAL = 60_000
 
 /**
+ * what a token may do, ingest only sends logs and read only follows the live stats
+ */
+export const SCOPES = ["ingest", "read"] as const
+
+export type Scope = (typeof SCOPES)[number]
+
+/**
  * a device as listed, never its token
  */
-export type Device = { name: string; createdAt: number; lastUsedAt: number | null }
+export type Device = { name: string; scope: Scope; createdAt: number; lastUsedAt: number | null }
 
 /**
  * a device a token belongs to
@@ -64,12 +71,18 @@ export function deviceName(name: string): string {
  *
  * @param database takaweb database
  * @param name device name, unique
+ * @param scope what the token may do
  * @param now current instant
  *
  * @throws when the name is invalid or taken
  * @returns {string} raw token, shown once and never stored
  */
-export function createDeviceToken(database: DatabaseSync, name: string, now = Date.now()): string {
+export function createDeviceToken(
+  database: DatabaseSync,
+  name: string,
+  scope: Scope = "ingest",
+  now = Date.now()
+): string {
   const valid = deviceName(name)
 
   if (database.prepare("SELECT 1 FROM device_token WHERE name = ?").get(valid)) {
@@ -79,8 +92,8 @@ export function createDeviceToken(database: DatabaseSync, name: string, now = Da
   const token = TOKEN_PREFIX + randomBytes(32).toString("base64url")
 
   database
-    .prepare("INSERT INTO device_token (id, name, created_at) VALUES (?, ?, ?)")
-    .run(toDeviceId(token), valid, now)
+    .prepare("INSERT INTO device_token (id, name, scope, created_at) VALUES (?, ?, ?, ?)")
+    .run(toDeviceId(token), valid, scope, now)
 
   return token
 }
@@ -94,10 +107,15 @@ export function createDeviceToken(database: DatabaseSync, name: string, now = Da
  */
 export function listDevices(database: DatabaseSync): Device[] {
   const rows = database
-    .prepare("SELECT name, created_at, last_used_at FROM device_token ORDER BY created_at, name")
-    .all() as { name: string; created_at: number; last_used_at: number | null }[]
+    .prepare("SELECT name, scope, created_at, last_used_at FROM device_token ORDER BY created_at, name")
+    .all() as { name: string; scope: Scope; created_at: number; last_used_at: number | null }[]
 
-  return rows.map((row) => ({ name: row.name, createdAt: row.created_at, lastUsedAt: row.last_used_at }))
+  return rows.map((row) => ({
+    name: row.name,
+    scope: row.scope,
+    createdAt: row.created_at,
+    lastUsedAt: row.last_used_at,
+  }))
 }
 
 /**
@@ -123,19 +141,24 @@ export const revokeAllDevices = (database: DatabaseSync): number =>
   Number(database.prepare("DELETE FROM device_token").run().changes)
 
 /**
- * find the device a token belongs to
+ * find the device a token belongs to, as long as it holds the scope asked for
  *
  * @param database takaweb database
  * @param token raw token
+ * @param scope what the token is used for
  *
- * @returns {DeviceMatch | null} device, null for unknown or revoked tokens
+ * @returns {DeviceMatch | null} device, null for unknown, revoked or out of scope tokens
  */
-export function findDevice(database: DatabaseSync, token: string): DeviceMatch | null {
+export function findDevice(
+  database: DatabaseSync,
+  token: string,
+  scope: Scope = "ingest"
+): DeviceMatch | null {
   // not worth hashing what can never be a token
   if (!token.startsWith(TOKEN_PREFIX) || token.length > 128) return null
 
   const id = toDeviceId(token)
-  const row = database.prepare("SELECT name FROM device_token WHERE id = ?").get(id) as
+  const row = database.prepare("SELECT name FROM device_token WHERE id = ? AND scope = ?").get(id, scope) as
     { name: string } | undefined
 
   return row ? { id, name: row.name } : null

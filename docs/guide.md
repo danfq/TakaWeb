@@ -6,6 +6,7 @@ Everything beyond the basics in the [README](../README.md): how TakaWeb fits tog
 - [Configuration](#configuration)
 - [Reaching MongoDB from other machines](#reaching-mongodb-from-other-machines)
 - [The bridge](#the-bridge)
+- [Read tokens](#read-tokens)
 - [Running behind a reverse proxy](#running-behind-a-reverse-proxy)
 - [Your account](#your-account)
 - [Settings](#settings)
@@ -168,6 +169,38 @@ The body is relaxed [Extended JSON](https://www.mongodb.com/docs/manual/referenc
 | `503`  | The bridge is off or paused, setup is not finished, or MongoDB is unavailable.                          |
 
 Anything other than a `200` means the batch was not taken, so keep the logs and send them again later. Any that were stored anyway count as duplicates then.
+
+## Read tokens
+
+Apps that show your stats outside the browser, such as a menu bar app, follow the same live stream as the dashboard with a read token instead of signing in. A read token can follow your stats and nothing else: it cannot send logs, change settings or open any other page. It works whether the bridge is on or off.
+
+Create one on the server:
+
+```sh
+docker compose exec takaweb takaweb token create "menu bar" --read
+```
+
+Or from **Settings → Remote → Device tokens**, with **Read only** turned on. Read tokens are listed, revoked and counted against failed attempts just like device tokens, and **Revoke all** covers them too.
+
+### Stream API
+
+```http
+GET /api/stream?tz=Europe/Lisbon
+Authorization: Bearer <read token>
+Accept: text/event-stream
+```
+
+The response is a [server-sent event](https://html.spec.whatwg.org/multipage/server-sent-events.html) stream. `tz` is an IANA timezone that decides where your days start, and defaults to UTC.
+
+| Event      | Data                                                                                             |
+| :--------- | :----------------------------------------------------------------------------------------------- |
+| `snapshot` | Everything the dashboard shows, sent on connect and whenever it changes, at least once a minute. |
+| `status`   | Whether TakaWeb can reach MongoDB, such as `{ "state": "ready" }`.                               |
+| `settings` | Your display settings, sent on connect and whenever they change.                                 |
+
+A `snapshot` holds `summary` (today, yesterday, streak and more, in seconds), `latest` (the most recent log, to tell whether you are coding right now) and `ranges`, with totals and breakdowns by project, language and editor for `today`, `week`, `month`, `year` and `all`. See `Snapshot` in [`src/lib/stats/types.ts`](../src/lib/stats/types.ts) for every field.
+
+A `401` means the token is unknown, revoked or not a read token.
 
 ## Running behind a reverse proxy
 

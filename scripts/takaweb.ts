@@ -18,6 +18,8 @@ Commands:
   reset-password        Set a new admin password and sign out every session
   disable-2fa           Turn off two-factor authentication, for a lost authenticator
   token create <name>   Create a device token, for an editor sending logs through the bridge
+  token create <name> --read
+                        Create a read token, for an app following the live stats
   token list            List devices and when each last sent logs
   token revoke <name>   Revoke a device's token, it stops working right away
   token revoke --all    Revoke every device's token, for a lost device or session
@@ -25,6 +27,7 @@ Commands:
 Options:
   --stdin          Read the new password from the first line of stdin instead of prompting
   --all            With token revoke, revoke every device instead of one
+  --read           With token create, make a read token instead of one that sends logs
   -h, --help       Show this help
 
 The database is read from TAKAWEB_DATA_DIR (default: ./data).`
@@ -222,8 +225,9 @@ const when = (time: number | null): string =>
  * @param action create, list or revoke
  * @param name device name, for create and revoke
  * @param all revoke every device instead of one
+ * @param read create a read token instead of an ingest one
  */
-function deviceToken(action: string | undefined, name: string | undefined, all: boolean) {
+function deviceToken(action: string | undefined, name: string | undefined, all: boolean, read: boolean) {
   const database = openServerDatabase()
 
   try {
@@ -234,13 +238,17 @@ function deviceToken(action: string | undefined, name: string | undefined, all: 
         let token: string
 
         try {
-          token = createDeviceToken(database, name)
+          token = createDeviceToken(database, name, read ? "read" : "ingest")
         } catch (error) {
           fail((error as Error).message)
         }
 
         console.log(`Token for ${name.trim()}, shown only once:\n\n  ${token}\n`)
-        console.log("Set it as TAKAWEB_TOKEN in ~/.takatime.json on that device, along with TAKAWEB_URL.")
+        console.log(
+          read
+            ? "Paste it into the app along with your TakaWeb address. It can follow the live stats and nothing else."
+            : "Set it as TAKAWEB_TOKEN in ~/.takatime.json on that device, along with TAKAWEB_URL."
+        )
         break
       }
 
@@ -253,10 +261,12 @@ function deviceToken(action: string | undefined, name: string | undefined, all: 
         }
 
         const width = Math.max(6, ...devices.map((device) => device.name.length))
-        console.log(`${"DEVICE".padEnd(width)}  CREATED (UTC)     LAST USED (UTC)`)
+        console.log(`${"DEVICE".padEnd(width)}  SCOPE   CREATED (UTC)     LAST USED (UTC)`)
 
         for (const device of devices) {
-          console.log(`${device.name.padEnd(width)}  ${when(device.createdAt)}  ${when(device.lastUsedAt)}`)
+          console.log(
+            `${device.name.padEnd(width)}  ${device.scope.padEnd(6)}  ${when(device.createdAt)}  ${when(device.lastUsedAt)}`
+          )
         }
 
         break
@@ -295,6 +305,7 @@ const { values, positionals } = parseArgs({
   options: {
     stdin: { type: "boolean", default: false },
     all: { type: "boolean", default: false },
+    read: { type: "boolean", default: false },
     help: { type: "boolean", short: "h", default: false },
   },
 })
@@ -314,7 +325,7 @@ switch (command) {
     disableTwoFactor()
     break
   case "token":
-    deviceToken(positionals[1], positionals.slice(2).join(" ") || undefined, values.all)
+    deviceToken(positionals[1], positionals.slice(2).join(" ") || undefined, values.all, values.read)
     break
   default:
     fail(`unknown command ${command}, see takaweb --help`)

@@ -101,6 +101,17 @@ describe("ingest route", () => {
     }
   })
 
+  test("refuses read tokens, they only follow the stats", async () => {
+    const reader = createDeviceToken(db, "menu bar", "read")
+    const response = await post(batch([LOG]), {
+      authorization: `Bearer ${reader}`,
+      "content-type": "application/json",
+    })
+
+    expect(response.status).toBe(401)
+    revokeDevice(db, "menu bar")
+  })
+
   test("refuses anything but a json batch", async () => {
     const json = { authorization: `Bearer ${token}`, "content-type": "application/json" }
 

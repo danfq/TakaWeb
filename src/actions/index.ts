@@ -555,6 +555,7 @@ export const server = {
 
     /**
      * create a token for a device, like takaweb token create
+     * read makes one that follows the live stats instead of sending logs
      * the token is returned once and never stored
      * it outlives every session, so a stolen one alone cannot mint it
      */
@@ -563,6 +564,7 @@ export const server = {
       input: z.object({
         name: device,
         password: z.string().min(1, "Enter your password").max(PASSWORD_MAX),
+        read: z.boolean(),
       }),
       handler: async (input, context) => {
         const { user, session } = assertUser(context)
@@ -574,12 +576,12 @@ export const server = {
 
         // the name is valid by now, so only a taken one is left to fail
         try {
-          token = createDeviceToken(db, input.name)
+          token = createDeviceToken(db, input.name, input.read ? "read" : "ingest")
         } catch (error) {
           throw new ActionError({ code: "CONFLICT", message: sentence((error as Error).message) })
         }
 
-        console.log("[takaweb] device token created")
+        console.log(`[takaweb] ${input.read ? "read" : "device"} token created`)
 
         return { token, devices: listDevices(db) }
       },
