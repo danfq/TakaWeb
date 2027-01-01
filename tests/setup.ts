@@ -37,6 +37,7 @@ db.exec(`
   DELETE FROM session;
   DELETE FROM setting;
   DELETE FROM user;
+  DELETE FROM device_token;
   DELETE FROM imported_heartbeat;
   DELETE FROM transferred_log;
 `)
